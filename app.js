@@ -10,6 +10,8 @@ const APP_URL = PATH_MODE ? new URL('.', document.baseURI).href : location.href.
 const BASE_PATH = new URL(APP_URL).pathname; // "/" or "/subfolder/"
 const hrefFor = path => PATH_MODE ? APP_URL + path : `${APP_URL}#/${path}`;
 const APP_TITLE = document.title;
+// Phone layout: the same 700px breakpoint as the phone section of styles.css.
+const phoneQuery = matchMedia('(max-width: 700px)');
 
 // localStorage can be missing (private mode) or full; every read and write goes through here.
 const store = {
@@ -42,6 +44,7 @@ const state = {
   commanders: [],      // normalized cards
   cards: {},           // id -> { card, qty }
   sort: 'type',
+  bracket: undefined,  // 1-5 set in Deck Settings; null (cleared) or undefined (never set) = use the estimate
 };
 const cache = new Map(); // id -> normalized card (for hover lookups)
 const search = { url: null, token: 0, text: '', list: [] };
@@ -99,11 +102,35 @@ const coverReady = () => new Promise(res => {
 function finishBoot() {
   if (bootDone) return;
   bootDone = true;
-  if (!viewing) coverReady().then(hideLoading); // a public profile hides it itself when its decks arrive
+  // Only the landing page waits on this; a public profile hides the screen when its decks arrive, and a
+  // deck when its images have loaded (revealDeck).
+  if (!viewing && bodyIs('home')) coverReady().then(hideLoading);
+}
+
+// Decks: the loading screen stays up until the builder's on-screen images (card tiles, the preview,
+// mana symbols) have loaded, so the deck appears complete. Lazy images further down load as they're
+// scrolled to, so only those on or near the screen count, and a cap keeps one slow image from hiding
+// the deck for long. A newer deck (or leaving for the landing page) cancels an older wait.
+const DECK_REVEAL_MAX_MS = 6000;
+let revealTok = 0;
+function builderImagesReady() {
+  const pending = [...$('builder').querySelectorAll('img')].filter(img =>
+    !img.complete && img.offsetParent !== null && (img.loading !== 'lazy' || img.getBoundingClientRect().top < innerHeight * 1.5));
+  const loaded = pending.map(img => new Promise(res => {
+    img.addEventListener('load', res, { once: true });
+    img.addEventListener('error', res, { once: true });
+  }));
+  return Promise.race([Promise.all(loaded), new Promise(res => setTimeout(res, DECK_REVEAL_MAX_MS))]);
+}
+function revealDeck() {
+  const tok = ++revealTok;
+  // A timer, not requestAnimationFrame: browsers can pause animation frames (background tabs), which
+  // left the screen up for good. Measuring the images already brings the layout up to date.
+  setTimeout(() => builderImagesReady().then(() => {
+    if (tok === revealTok && !bodyIs('home')) hideLoading();
+  }), 0);
 }
 setTimeout(finishBoot, 8000); // never leave the screen up if the sign-in library stalls
-// Memoize a pure function of an object (card or deck) for that object's lifetime.
-const memo = fn => { const m = new WeakMap(); return o => { let v = m.get(o); if (v === undefined) m.set(o, v = fn(o)); return v; }; };
 // How many copies a deck may hold. Basics and "any number of cards named" (Hare Apparent, Relentless
 // Rats...) are unlimited; "up to seven/nine cards named" (Seven Dwarves, Nazgûl) are capped; the rest are singletons.
 const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
@@ -129,201 +156,13 @@ function setMsg(el, text, bad) {
   el.classList.toggle('err', !!bad);
 }
 
-/* ---------- Scryfall helpers ---------- */
-
-function normalize(c) {
-  const faceSrc = c.card_faces && c.card_faces[0].image_uris ? c.card_faces : [c];
-  const faces = faceSrc.map(f => ({
-    name: f.name,
-    image: (f.image_uris || c.image_uris || {}).normal || '',
-    small: (f.image_uris || c.image_uris || {}).small || '',
-    mana_cost: f.mana_cost || '',
-    type_line: f.type_line || c.type_line || '',
-    oracle_text: f.oracle_text || '',
-    power: f.power, toughness: f.toughness, loyalty: f.loyalty,
-  }));
-  const colors = c.colors || (c.card_faces && c.card_faces[0].colors) || [];
-  return {
-    id: c.id, name: c.name, cmc: c.cmc || 0,
-    mana_cost: c.mana_cost || faces[0].mana_cost,
-    type_line: c.type_line, colors,
-    color_identity: c.color_identity || [],
-    keywords: c.keywords || [],
-    oracle_text: (c.card_faces ? c.card_faces.map(f => f.oracle_text || '').join('\n') : c.oracle_text) || '',
-    faces, set: (c.set || '').toUpperCase(), set_name: c.set_name, rarity: c.rarity,
-    collector: c.collector_number || '', released: c.released_at || '',
-    prices: c.prices ? { usd: c.prices.usd || c.prices.usd_foil } : {},
-    legal: c.legalities && c.legalities.commander,
-    game_changer: !!c.game_changer,
-  };
-}
-
-// Normalize raw Scryfall cards and register them for hover/click lookups.
-const intern = raw => raw.map(c => { const n = normalize(c); cache.set(n.id, n); return n; });
-
-async function scry(url) {
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!res.ok) {
-    if (res.status === 404) return { data: [], next_page: null };
-    throw new Error(data.details || 'Scryfall request failed');
-  }
-  data.data = intern(data.data);
-  return data;
-}
-
-// Batched lookup by id or name; Scryfall accepts at most 75 identifiers per request.
-async function collection(identifiers) {
-  const out = [];
-  for (let i = 0; i < identifiers.length; i += 75) {
-    let res;
-    try {
-      res = await fetch(`${API}/cards/collection`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifiers: identifiers.slice(i, i + 75) }),
-      });
-    } catch {
-      // Browsers hide the real cause (offline, or a Scryfall outage reply without CORS headers).
-      throw new Error("Couldn't reach Scryfall, the card database. Please try again in a few minutes.");
-    }
-    if (!res.ok) throw new Error(`Scryfall couldn't load the cards right now (error ${res.status}). Please try again in a few minutes.`);
-    out.push(...intern((await res.json()).data));
-  }
-  return out;
-}
-
-const searchUrl = q => `${API}/cards/search?unique=cards&order=name&q=${encodeURIComponent(q)}`;
+// Delay fn until ms after the last call; .cancel() drops a pending call.
 const debounce = (fn, ms) => {
   let t;
   const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
   d.cancel = () => clearTimeout(t);
   return d;
 };
-
-const symbolCache = new Map(); // mana costs and rules lines repeat constantly across renders
-function symbols(text) {
-  let out = symbolCache.get(text);
-  if (out === undefined) {
-    out = esc(text).replace(/\{([^}]+)\}/g, (_, s) => {
-      const code = s.replace('/', '');
-      return `<img class="sym" alt="{${s}}" src="https://svgs.scryfall.io/card-symbols/${encodeURIComponent(code)}.svg">`;
-    });
-    if (symbolCache.size > 3000) symbolCache.clear();
-    symbolCache.set(text, out);
-  }
-  return out;
-}
-
-const identitySymbols = ids => symbols(ids.length ? ids.map(x => `{${x}}`).join('') : '{C}');
-const cardImg = (c, alt = c.name) => `<img loading="lazy" src="${esc(c.faces[0].small)}" alt="${esc(alt)}">`;
-
-/* ---------- Commander / partner rules ---------- */
-
-const hasKw = (c, k) => c.keywords.some(keyword => keyword.toLowerCase() === k.toLowerCase());
-const isBackground = c => /\bBackground\b/.test(c.type_line);
-const isDoctor = c => /Time Lord Doctor/.test(c.type_line);
-const partnerWithName = c => hasKw(c, 'Partner with') ? (c.oracle_text.match(/Partner with ([^\n(]+)/) || [])[1]?.trim() : null;
-
-function canPair(a, b) {
-  if (a.id === b.id) return false;
-  if (hasKw(a, 'Partner') && hasKw(b, 'Partner')) return true;
-  const pa = partnerWithName(a), pb = partnerWithName(b);
-  if (pa && pa === b.name) return true;
-  if (pb && pb === a.name) return true;
-  if (hasKw(a, 'Choose a Background') && isBackground(b)) return true;
-  if (hasKw(b, 'Choose a Background') && isBackground(a)) return true;
-  if (hasKw(a, 'Friends forever') && hasKw(b, 'Friends forever')) return true;
-  if (isDoctor(a) && hasKw(b, "Doctor's companion")) return true;
-  if (isDoctor(b) && hasKw(a, "Doctor's companion")) return true;
-  return false;
-}
-
-function pairQuery(a) {
-  const parts = [];
-  if (hasKw(a, 'Partner')) parts.push('keyword:partner');
-  const pw = partnerWithName(a);
-  if (pw) parts.push(`!"${pw}"`);
-  if (hasKw(a, 'Choose a Background')) parts.push('t:background');
-  if (isBackground(a)) parts.push('keyword:"choose a background"');
-  if (hasKw(a, 'Friends forever')) parts.push('keyword:"friends forever"');
-  if (isDoctor(a)) parts.push(`keyword:"doctor's companion"`);
-  if (hasKw(a, "Doctor's companion")) parts.push('t:"time lord doctor"');
-  return parts.length ? `(${parts.join(' or ')})` : null;
-}
-
-// Legal commanders (no `first`), or cards that can pair with `first`, optionally filtered by name.
-async function searchCommanders(first, text) {
-  const q = (first ? `f:commander ${pairQuery(first)}` : 'is:commander -t:background') + nameClause(text);
-  const { data } = await scry(searchUrl(q));
-  return first ? data.filter(c => canPair(first, c)) : data;
-}
-
-// Combined color identity of a set of commanders, in WUBRG order.
-const identityOf = commanders => {
-  const set = new Set(commanders.flatMap(c => c.color_identity || []));
-  return [...WUBRG].filter(x => set.has(x));
-};
-
-let identityKey = '', identityCache = [];
-function identity() {
-  const key = state.commanders.map(c => c.id).join();
-  if (key !== identityKey) { identityCache = identityOf(state.commanders); identityKey = key; }
-  return identityCache;
-}
-
-const inIdentity = c => c.color_identity.every(x => identity().includes(x));
-
-function secondSlotAvailable() {
-  return state.commanders.length === 1 && pairQuery(state.commanders[0]) !== null;
-}
-
-/* ---------- Bracket estimate ---------- */
-
-const BRACKET_NAMES = { 2: 'Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
-const GC_ICON = '<span class="gc" title="Game Changer">&#9670;</span>';
-const LAND_WORDS = /\b(land|plains|island|swamp|mountain|forest)\b/i;
-
-function isTutor(text) {
-  const m = text.match(/search your library for ([^.]*)/i);
-  return !!m && !/\bnamed\b/i.test(m[1]) && !LAND_WORDS.test(m[1]);
-}
-
-// The regex tests only depend on the card, so they run once per card object.
-const cardFlags = memo(card => {
-  const t = card.oracle_text;
-  return {
-    extra: /takes? an extra turn|extra turns? after this one/i.test(t),
-    mld: /destroy (all|each) lands?|each player sacrifices? [^.]*lands?/i.test(t),
-    tutor: isTutor(t),
-  };
-});
-
-// Commanders count as one copy each alongside the deck's { card, qty } entries.
-const deckEntries = (commanders = [], cards = {}) => [...commanders.map(card => ({ card, qty: 1 })), ...Object.values(cards)];
-const allCards = (commanders, cards) => deckEntries(commanders, cards).map(e => e.card);
-
-// Heuristic only: counts Game Changers, extra-turn cards, mass land denial and tutors.
-function estimateBracket(commanders = state.commanders, cards = state.cards) {
-  const gcNames = [];
-  let extra = 0, mld = 0, tutors = 0;
-  for (const { card, qty } of deckEntries(commanders, cards)) {
-    const f = cardFlags(card);
-    if (card.game_changer) gcNames.push(card.name);
-    if (f.extra) extra += qty;
-    if (f.mld) mld += qty;
-    if (f.tutor) tutors += qty;
-  }
-  const gc = gcNames.length;
-  let level;
-  if (gc > 3) level = gc >= 6 && tutors >= 5 ? 5 : 4;
-  else if (mld || extra >= 3) level = 4;
-  else if (gc || extra || tutors >= 3) level = 3;
-  else level = 2;
-  const notes = [`${gc} Game Changer${gc === 1 ? '' : 's'}${gc ? ': ' + gcNames.join(', ') : ''}`,
-    `${extra} extra-turn, ${mld} land-denial, ${tutors} tutor cards`, 'Rough estimate only'];
-  return { level, gc, notes: notes.join(' | ') };
-}
 
 /* ---------- Deck model ---------- */
 
@@ -366,9 +205,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 // persist() replaces the deck object, so anything memoized per deck object (bracket, value) recomputes after an edit.
 function persist() {
   if (!state.id) return;
-  const { id, name, description, visibility, commanders, cards, sort } = state;
+  const { id, name, description, visibility, commanders, cards, sort, bracket } = state;
   const owner = decks[id]?.owner || Cloud.user?.id || undefined;
-  decks[id] = { id, name, description, visibility, owner, commanders, cards, sort, updated: Date.now() };
+  decks[id] = { id, name, description, visibility, owner, commanders, cards, sort, bracket, updated: Date.now() };
   saveDecks();
   if (owner) queueCloud(id);
 }
@@ -415,8 +254,9 @@ function resetBuilder() {
 }
 
 function openDeck(id) {
+  showLoading(); // until revealDeck() sees its images loaded
   const d = decks[id];
-  Object.assign(state, { id, name: d.name, description: d.description || '', visibility: d.visibility || 'private', commanders: d.commanders || [], cards: d.cards || {}, sort: d.sort || 'type' });
+  Object.assign(state, { id, name: d.name, description: d.description || '', visibility: d.visibility || 'private', commanders: d.commanders || [], cards: d.cards || {}, sort: d.sort || 'type', bracket: d.bracket });
   allCards(state.commanders, state.cards).forEach(c => cache.set(c.id, c));
   document.body.classList.remove('home');
   showDeckTitle();
@@ -424,12 +264,15 @@ function openDeck(id) {
   resetBuilder();
   runSearch();
   refreshStale();
+  revealDeck();
 }
 
 function showHome() {
   persist();
   state.id = null;
+  revealTok++; // a deck still loading behind the screen no longer matters
   if (!bootDone) showLoading(); // first visit: keep the loading screen up until finishBoot()
+  else hideLoading();             // e.g. leaving a deck before its images finished loading
   document.body.classList.add('home');
   homeSel = 0;
   homeList = []; // start fresh (renderHome picks the middle deck) rather than restoring the old selection
@@ -437,9 +280,10 @@ function showHome() {
 }
 
 // The route in the address bar: "decks/abc", "users/kevin", "account", or "" at the root.
+// A trailing slash is ignored, so /users/kevin/ is the same page as /users/kevin.
 function currentPath() {
-  if (!PATH_MODE) return location.hash.startsWith('#/') ? location.hash.slice(2) : '';
-  const p = location.pathname.startsWith(BASE_PATH) ? location.pathname.slice(BASE_PATH.length) : '';
+  if (!PATH_MODE) return location.hash.startsWith('#/') ? location.hash.slice(2).replace(/\/+$/, '') : '';
+  const p = (location.pathname.startsWith(BASE_PATH) ? location.pathname.slice(BASE_PATH.length) : '').replace(/\/+$/, '');
   return p === 'index.html' ? '' : p;
 }
 
@@ -454,12 +298,14 @@ function legacyPath() {
 }
 
 function route() {
+  closeSheet();
   const legacy = legacyPath();
   if (legacy !== null) return go(legacy, true);
   const path = currentPath();
   let m;
   // Only the landing page and public profiles use the loading screen; every other page shows at once.
-  if (path && path !== 'decks/personal' && !path.startsWith('users/')) hideLoading();
+  // Decks (revealDeck) and public profiles take the screen down themselves once their content is ready.
+  if (path && !path.startsWith('decks/') && !path.startsWith('users/')) hideLoading();
   if ((m = path.match(/^users\/([^/]+)$/))) return openProfile(decodeURIComponent(m[1]));
   if ((m = path.match(/^decks\/([^/]+)$/)) && m[1] !== 'personal') {
     const id = decodeURIComponent(m[1]);
@@ -499,11 +345,15 @@ const deckCover = d => d.commanders?.[0]?.faces[0].image;
 const commanderName = d => (d.commanders || []).map(c => c.name).join(' + ');
 const deckIdentity = d => identityOf(d.commanders || []);
 
-// Cover Flow placement for a slide `o` slots away from the selected one (negative = left).
+// Cover Flow placement for a slide `o` slots away from the selected one (negative = left). `o` may be
+// fractional while a finger drags the carousel; between the centre and the first side slot the card
+// slides out, sinks back and turns together, and further out the side cards keep their 0.3-card spacing.
+// The same three functions are always used, so transitions interpolate each one smoothly.
 function slideTransform(o) {
-  if (!o) return 'translateZ(calc(var(--w) * .26))';
-  const sign = Math.sign(o), a = Math.abs(o);
-  return `translateX(calc(${sign} * var(--w) * (0.75 + ${a - 1} * 0.3))) translateZ(calc(var(--w) * -.46)) rotateY(${-sign * 62}deg)`;
+  const a = Math.abs(o), s = Math.sign(o), t = Math.min(a, 1);
+  const x = a <= 1 ? 0.75 * a : 0.75 + (a - 1) * 0.3;
+  const z = 0.26 - 0.72 * t; // .26 at the centre, -.46 at the sides
+  return `translateX(calc(var(--w) * ${s * x})) translateZ(calc(var(--w) * ${z})) rotateY(${-s * 62 * t}deg)`;
 }
 
 function createHomeSlide(i) {
@@ -663,7 +513,9 @@ window.addEventListener('resize', () => {
 /* ---------- Landing page: sorting ---------- */
 
 // Per deck object: persist() and sync replace the object after every change, so these never go stale.
-const deckBracket = memo(d => estimateBracket(d.commanders, d.cards));
+// A deck's bracket: the owner's choice from Deck Settings if set, else the estimate (est.level).
+const withManualBracket = (est, manual) => manual ? { ...est, level: manual, manual: true, estimate: est.level } : est;
+const deckBracket = memo(d => withManualBracket(estimateBracket(d.commanders, d.cards), d.bracket));
 // Total value of the printings in the deck (commanders + every copy), using each printing's USD price.
 const deckValue = memo(d => deckEntries(d.commanders, d.cards).reduce((sum, { card, qty }) => sum + (parseFloat(card.prices?.usd) || 0) * qty, 0));
 
@@ -728,6 +580,33 @@ $('homeSort').addEventListener('change', e => setHomeSort(e.target.value, false)
 $('homeSortDir').addEventListener('click', () => setHomeSort(homeSort.key, !homeSort.reversed));
 showHomeSort();
 
+// Phones: the landing page's View, Sort and sort order, gathered under "⋯" in the top bar like the
+// deck builder's. Each item drives the real control, so behaviour matches the wide layout exactly.
+// radioItems: one checkable menu item per option of a <select> (used by this menu and the builder's).
+const radioItems = (sel, prefix) => [...$(sel).options]
+  .map(o => `<button role="menuitemradio" aria-checked="false" data-act="${prefix}:${o.value}">${esc(o.text)}</button>`).join('');
+const homeMenu = makeMenu('home-menu',
+  '<div class="menu-label" role="presentation">View</div>' + radioItems('homeView', 'view') +
+  '<hr role="separator"><div class="menu-label" role="presentation">Sort by</div>' + radioItems('homeSort', 'sort') +
+  '<hr role="separator"><div class="menu-label" role="presentation">Order</div>' +
+  '<button role="menuitemradio" aria-checked="false" data-act="dir:asc">Ascending</button>' +
+  '<button role="menuitemradio" aria-checked="false" data-act="dir:desc">Descending</button>',
+  act => {
+    const [kind, value] = act.split(':');
+    const pick = id => { $(id).value = value; $(id).dispatchEvent(new Event('change')); };
+    if (kind === 'view') pick('homeView');
+    else if (kind === 'sort') pick('homeSort');
+    else if ((value === 'desc') !== sortIsDesc()) $('homeSortDir').click();
+  });
+$('homeMore').addEventListener('click', e => {
+  const now = { view: homeView, sort: homeSort.key, dir: sortIsDesc() ? 'desc' : 'asc' };
+  homeMenu.el.querySelectorAll('[data-act]').forEach(b => {
+    const [kind, value] = b.dataset.act.split(':');
+    b.setAttribute('aria-checked', String(now[kind] === value));
+  });
+  homeMenu.toggle(e.currentTarget, true);
+});
+
 const fmtUsd = n => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -739,7 +618,9 @@ function renderInfo() {
   // Show the value being sorted on when it isn't already one of the standard lines.
   const extra = { cost: ['Value', fmtUsd(deckValue(d))], created: ['Created', fmtDate(deckCreated(d))], recent: ['Last edited', fmtDate(d.updated)] }[homeSort.key];
   if (extra) rows.push([extra[0], esc(extra[1])]);
-  $('deckInfo').innerHTML = infoHtml(`<div class="title">${esc(d.name)}</div>${optsBtn(d)}`, rows);
+  // On a public profile, "by <owner>" follows the deck name in lighter text.
+  const by = viewing?.owner ? ` <span class="by">by ${esc(viewing.owner)}</span>` : '';
+  $('deckInfo').innerHTML = infoHtml(`<div class="title">${esc(d.name)}${by}</div>${optsBtn(d)}`, rows);
 }
 
 const optsBtn = d => viewing ? '' : `<button class="opts-btn" data-deck-menu="${esc(d.id)}" aria-label="Options for ${esc(d.name)}" aria-haspopup="menu" aria-expanded="false">&#8943;</button>`;
@@ -766,7 +647,7 @@ function makeMenu(cls, html, onAct) {
   el.setAttribute('role', 'menu');
   el.innerHTML = html;
   document.body.appendChild(el);
-  const m = { anchor: null, isOpen: () => !el.hidden };
+  const m = { anchor: null, el, isOpen: () => !el.hidden };
   m.open = (btn, alignRight = false) => {
     m.close();
     m.anchor = btn;
@@ -820,6 +701,26 @@ const cardMenu = makeMenu('',
     if (act === 'remove') { if (state.cards[id]) changeQty(id, -state.cards[id].qty); }
     else if (cache.get(id)) openPrintings(cache.get(id));
   });
+
+// Phones: the builder's Sort, View Options, Deck Settings and Import / Export, gathered under "⋯" in
+// the top bar. Each item drives the real control, so behaviour matches the wide layout exactly.
+const builderMenu = makeMenu('builder-menu',
+  '<div class="menu-label" role="presentation">Sort by</div>' +
+  radioItems('sortSelect', 'sort') +
+  '<hr role="separator"><button role="menuitem" data-act="view">View Options</button>' +
+  '<button role="menuitem" data-act="settings">Deck Settings</button><button role="menuitem" data-act="list">Import / Export</button>' +
+  '<hr role="separator" class="shared-item"><button role="menuitem" class="shared-item" data-act="copy">Copy to my decks</button>',
+  act => {
+    if (act.startsWith('sort:')) {
+      $('sortSelect').value = act.slice(5);
+      $('sortSelect').dispatchEvent(new Event('change'));
+    } else $(`${act}Btn`).click();
+  });
+$('builderMore').addEventListener('click', e => {
+  builderMenu.el.querySelectorAll('[data-act^="sort:"]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.act === `sort:${state.sort}`)));
+  builderMenu.el.querySelector('[data-act="copy"]').textContent = $('copyBtn').textContent; // or "Open in editor" on your own deck
+  builderMenu.toggle(e.currentTarget, true);
+});
 
 /* ---------- Landing views: carousel (default), gallery, list ---------- */
 
@@ -922,8 +823,12 @@ $('home').addEventListener('click', e => {
   const open = e.target.closest('#galleryView [data-open]');
   if (open) { openDeckPage(homeList[+open.closest('[data-i]').dataset.i]); return; }
   const row = e.target.closest('#deckTable tr[data-i]');
-  if (row) selectListRow(+row.dataset.i);
+  if (!row) return;
+  // Touch screens have no comfortable double-click: tapping the selected deck again opens it.
+  if (touchQuery.matches && +row.dataset.i === homeSel && row.classList.contains('sel')) openDeckPage(homeList[homeSel]);
+  else selectListRow(+row.dataset.i);
 });
+const touchQuery = matchMedia('(hover: none)');
 
 $('carousel').addEventListener('click', e => {
   if (swipeSuppressClick) { swipeSuppressClick = false; return; }
@@ -951,25 +856,83 @@ $('carousel').addEventListener('wheel', e => {
   }
 }, { passive: false });
 
-// Swipe / drag: horizontal movement past a threshold steps through decks.
-let swipe = null, swipeSuppressClick = false;
+// Drag (finger or mouse): the carousel follows the pointer continuously. `pos` is a fractional deck
+// index; every slide is placed at slideTransform(i - pos) with transitions off. On release it glides
+// to the nearest deck, and a quick flick carries on a few decks, like momentum scrolling. Mostly
+// vertical movement is left to the browser (touch-action: pan-y) so the page still scrolls.
+const DRAG_START_PX = 8;     // movement before a press becomes a drag (smaller is still a tap)
+const DRAG_STEP = 0.6;       // card widths of finger travel per deck
+const FLICK_MS = 300;        // how far a flick's speed carries it: decks/ms * this
+const FLICK_MAX = 6;         // most decks a flick can add
+const EDGE_GIVE = 0.35;      // how far past the first/last deck it stretches before stopping
+let drag = null, swipeSuppressClick = false;
+
+function placeDrag(pos) {
+  const near = Math.max(0, Math.min(homeList.length - 1, Math.round(pos)));
+  if (near !== homeSel) { homeSel = homeTarget = near; renderHomeSlides(); renderInfo(); } // keeps nearby slides alive
+  for (const [i, slide] of homeSlides) {
+    const o = i - pos;
+    slide.style.transform = slideTransform(o);
+    slide.style.filter = `brightness(${1 - 0.4 * Math.min(Math.abs(o), 1)})`; // side cards dim as they turn away
+  }
+  trackStacking();
+}
+
+function endDrag(cancelled) {
+  const d = drag;
+  drag = null;
+  $('carousel').classList.remove('dragging');
+  homeSlides.forEach(s => { s.style.filter = ''; });
+  // Speed over the last ~100ms of the drag decides how far a flick carries.
+  const recent = d.samples.filter(p => d.samples.at(-1).t - p.t <= 100);
+  const first = recent[0], last = d.samples.at(-1);
+  const v = !cancelled && last.t > first.t ? (last.pos - first.pos) / (last.t - first.t) : 0;
+  const n = homeList.length;
+  const settle = Math.max(0, Math.min(n - 1, Math.round(d.pos)));
+  const target = Math.max(0, Math.min(n - 1, Math.round(d.pos + Math.max(-FLICK_MAX, Math.min(FLICK_MAX, v * FLICK_MS)))));
+  // Glide to the nearest deck (the slides' transition animates from where the finger left them), then
+  // let the stepper walk any extra flick distance one deck at a time.
+  homeSel = homeTarget = settle;
+  renderHomeSlides();
+  renderInfo();
+  if (target !== settle) selectSlide(target);
+}
+
 $('carousel').addEventListener('pointerdown', e => {
-  if (e.button !== 0) return;
-  swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  if (e.button !== 0 || !homeList.length || drag) return;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: homeSel, pos: homeSel, active: false, samples: [] };
 });
-$('carousel').addEventListener('pointerup', e => {
-  if (!swipe || swipe.id !== e.pointerId) return;
-  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-  swipe = null;
-  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+$('carousel').addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.active) {
+    if (Math.abs(dx) < DRAG_START_PX) { if (Math.abs(dy) > DRAG_START_PX) drag = null; return; } // a scroll or a tap
+    if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+    drag.active = true;
+    stopStepping();
+    deckMenu.close();
+    $('carousel').classList.add('dragging');
+    try { $('carousel').setPointerCapture(e.pointerId); } catch { /* pointer already gone; moves still arrive */ }
+  }
+  const slide = homeSlides.get(homeSel);
+  const stepPx = (slide ? slide.offsetWidth : 200) * DRAG_STEP;
+  const raw = drag.pos0 - dx / stepPx, hi = homeList.length - 1;
+  // Past either end the carousel stretches a little and resists, rather than stopping dead.
+  const give = over => Math.min(EDGE_GIVE, over * 0.35);
+  drag.pos = raw < 0 ? -give(-raw) : raw > hi ? hi + give(raw - hi) : raw;
+  drag.samples.push({ t: e.timeStamp, pos: drag.pos });
+  if (drag.samples.length > 20) drag.samples.shift();
+  placeDrag(drag.pos);
+});
+const releaseDrag = cancelled => e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (!drag.active) { drag = null; return; } // a tap: the click handler selects or opens
   swipeSuppressClick = true; // the click that follows a drag shouldn't open/select a slide
   setTimeout(() => { swipeSuppressClick = false; }, 0);
-  const slide = homeSlides.get(homeSel);
-  const spacing = (slide ? slide.offsetWidth : 200) * 0.3;
-  const steps = Math.max(1, Math.round(Math.abs(dx) / Math.max(spacing, 60)));
-  selectSlide(homeTarget - Math.sign(dx) * steps);
-});
-$('carousel').addEventListener('pointercancel', () => { swipe = null; });
+  endDrag(cancelled);
+};
+$('carousel').addEventListener('pointerup', releaseDrag(false));
+$('carousel').addEventListener('pointercancel', releaseDrag(true));
 
 $('prevBtn').addEventListener('click', () => selectSlide(homeTarget - 1));
 $('nextBtn').addEventListener('click', () => selectSlide(homeTarget + 1));
@@ -979,7 +942,7 @@ $('nextBtn').addEventListener('click', () => selectSlide(homeTarget + 1));
 const CAROUSEL_KEYS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 const LIST_KEYS = { ArrowDown: 1, ArrowUp: -1 };
 document.addEventListener('keydown', e => {
-  if (!bodyIs('home') || document.querySelector('dialog[open]') || deckMenu.isOpen()) return; // an open options menu takes the keyboard
+  if (!bodyIs('home') || document.querySelector('dialog[open]') || deckMenu.isOpen() || homeMenu.isOpen()) return; // an open menu takes the keyboard
   if (e.target.closest && e.target.closest('select, input, textarea')) return; // let the sort dropdown use its keys
   if (homeView === 'gallery') return;
   const list = homeView === 'list';
@@ -996,7 +959,7 @@ window.addEventListener('popstate', route); // Back / Forward (also fires for ha
 
 // Decks saved before a field existed are re-fetched to fill it in.
 async function refreshStale() {
-  const stale = allCards(state.commanders, state.cards).filter(c => c.game_changer === undefined);
+  const stale = allCards(state.commanders, state.cards).filter(c => c.game_changer === undefined || c.tokens === undefined);
   if (!stale.length) return;
   try {
     (await collection(stale.map(c => ({ id: c.id })))).forEach(n => {
@@ -1061,9 +1024,10 @@ function renderDeck() {
   const total = totalCards();
   const bad = entries.filter(e => !inIdentity(e.card)).length;
   const cls = total === 100 && !bad ? 'ok' : total > 100 || bad ? 'bad' : '';
-  const br = estimateBracket();
+  const br = withManualBracket(estimateBracket(), state.bracket);
+  const brTip = br.manual ? `Set in Deck Settings (estimate: Bracket ${br.estimate}) | ${br.notes}` : br.notes;
   $('deckStatus').innerHTML = `<span class="${cls}">${total} / 100 cards</span>` +
-    (state.commanders.length ? `<span title="${esc(br.notes)}">Bracket ~${br.level} (${BRACKET_NAMES[br.level]})${br.gc ? ` &middot; ${br.gc} ${GC_ICON}` : ''}</span>` : '') +
+    (state.commanders.length ? `<span title="${esc(brTip)}">Bracket ${br.level} &middot; ${br.gc} ${GC_ICON}</span>` : '') +
     (bad ? `<span class="bad">${bad} outside color identity</span>` : '') +
     (state.commanders.length ? '' : '<span class="bad">Commander required</span>');
 
@@ -1077,6 +1041,7 @@ function renderDeck() {
   $('deckList').innerHTML = html || '<div class="msg">Deck is empty.</div>';
   $('sortSelect').value = state.sort;
   renderCurve();
+  renderTokens();
 }
 
 /* ---------- Test hand ---------- */
@@ -1109,10 +1074,9 @@ function renderHand() {
   fitHand();
 }
 
-// Cards keep their size; once the row is full they overlap to fit.
-function fitHand() {
-  const box = document.querySelector('#hand .hand-cards');
-  const n = hand.cards.length;
+// A row of cards (test hand, tokens): cards keep their size, and once the row is full they overlap
+// to fit. Sets --ch (card height) and --gap (space between cards; negative = overlap) on the row.
+function fitCardRow(box, n) {
   const W = box ? box.clientWidth : 0;
   if (!n || W <= 0 || box.clientHeight <= 0) return;
   const gap = 6, ratio = 488 / 680;
@@ -1122,7 +1086,13 @@ function fitHand() {
   box.style.setProperty('--ch', `${h}px`);
   box.style.setProperty('--gap', `${step - cw}px`);
 }
+function fitHand() { fitCardRow(document.querySelector('#hand .hand-cards'), hand.cards.length); }
+function fitTokens() {
+  const box = document.querySelector('#tokens .token-cards');
+  fitCardRow(box, box ? box.children.length : 0);
+}
 new ResizeObserver(fitHand).observe($('hand'));
+new ResizeObserver(fitTokens).observe($('tokens'));
 
 $('handActions').addEventListener('click', e => {
   const b = e.target.closest('[data-h]');
@@ -1133,21 +1103,38 @@ $('handActions').addEventListener('click', e => {
 
 /* ---------- Mana curve ---------- */
 
-$('trayToggle').addEventListener('click', () => {
-  const c = $('tray').classList.toggle('collapsed');
+// The bottom tray starts collapsed with no tab highlighted. Clicking a tab opens it on that tab; the
+// arrow reopens it on the last tab used. Only the chosen tab's panel shows, and the hidden attribute
+// does the hiding, so a stylesheet cached from before a tab existed can't leave others showing.
+const TRAY_PANELS = ['curve', 'hand', 'tokens']; // each tab's panel has the tab's name as its id
+function setTray(tab, open) {
+  const tray = $('tray');
+  // The tray opens upward (its tabs sit at the bottom). Where the whole page scrolls (phones), the page
+  // is scrolled by however much the tabs would move, so they stay put and the content appears above them.
+  const head = tray.querySelector('.tabs'); // the tabs, not .tray-head: on phones the hand's buttons sit above them
+  const headTop = head.getBoundingClientRect().top;
+  tray.dataset.tab = tab;
+  tray.classList.toggle('collapsed', !open);
+  document.querySelectorAll('#tray .tabs button').forEach(b => {
+    const on = open && b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  for (const id of TRAY_PANELS) $(id).hidden = id !== tab;
+  $('handActions').hidden = !open || tab !== 'hand';
   const t = $('trayToggle');
-  t.title = c ? 'Show' : 'Hide';
-  t.setAttribute('aria-label', c ? 'Show panel' : 'Hide panel');
-  t.setAttribute('aria-expanded', String(!c));
+  t.title = open ? 'Hide' : 'Show';
+  t.setAttribute('aria-label', open ? 'Hide panel' : 'Show panel');
+  t.setAttribute('aria-expanded', String(open));
+  const moved = head.getBoundingClientRect().top - headTop;
+  if (moved) scrollBy(0, moved); // a no-op where the page itself doesn't scroll (wide screens)
   fitHand();
-});
-
+  renderTokens();
+}
+$('trayToggle').addEventListener('click', () => setTray($('tray').dataset.tab, $('tray').classList.contains('collapsed')));
 $('tray').addEventListener('click', e => {
   const b = e.target.closest('.tabs [data-tab]');
-  if (!b) return;
-  $('tray').dataset.tab = b.dataset.tab;
-  document.querySelectorAll('#tray .tabs button').forEach(t => t.classList.toggle('active', t === b));
-  fitHand();
+  if (b) setTray(b.dataset.tab, true);
 });
 
 function renderCurve() {
@@ -1164,9 +1151,79 @@ function renderCurve() {
     <div class="bars">${bars}</div>`;
 }
 
-const VIEW_MODES = ['list', 'list2', 'grid-s', 'grid-m', 'grid-l'];
+/* ---------- Tokens ---------- */
+
+// Tokens (and emblems) the deck's cards make. Only worked out while the Tokens tab is open; token
+// card data is looked up from Scryfall once and kept in `cache`.
+const tokenSources = new Map(); // card id -> token ids, for cards saved before normalize() kept them
+const tokensMissing = new Set(); // token ids Scryfall didn't return, so we don't keep asking
+const tokenMakers = new Map(); // shown token's id -> "Card A, Card B": the preview's "Made by" line
+let tokensTok = 0;
+const tokensOpen = () => $('tray').dataset.tab === 'tokens' && !$('tray').classList.contains('collapsed');
+
+async function renderTokens() {
+  if (!tokensOpen()) return;
+  const tok = ++tokensTok; // a newer render (deck edited, tab reopened) supersedes this one
+  const box = $('tokens');
+  const loading = () => { if (!box.querySelector('.spinner')) box.innerHTML = spinnerHtml('Finding tokens...'); };
+  const cards = allCards(state.commanders, state.cards);
+  try {
+    // Cards from before tokens were recorded (e.g. someone else's older shared deck): look them up.
+    const unknown = cards.filter(c => !c.tokens && !tokenSources.has(c.id));
+    if (unknown.length) {
+      loading();
+      const found = await collection(unknown.map(c => ({ id: c.id })));
+      unknown.forEach(c => tokenSources.set(c.id, []));
+      found.forEach(n => tokenSources.set(n.id, n.tokens));
+      if (tok !== tokensTok) return;
+    }
+    const makers = new Map(); // token id -> names of the deck's cards that make it
+    for (const c of cards) {
+      for (const id of c.tokens || tokenSources.get(c.id) || []) {
+        if (!makers.has(id)) makers.set(id, new Set());
+        makers.get(id).add(c.name);
+      }
+    }
+    const need = [...makers.keys()].filter(id => !cache.has(id) && !tokensMissing.has(id));
+    if (need.length) {
+      loading();
+      await collection(need.map(id => ({ id })));
+      need.forEach(id => { if (!cache.has(id)) tokensMissing.add(id); });
+      if (tok !== tokensTok) return;
+    }
+    // Cards link different printings of the same token (Treasure, Clue...), so show each token once.
+    const groups = new Map();
+    for (const [id, names] of makers) {
+      const t = cache.get(id);
+      if (!t) continue;
+      const f = t.faces[0];
+      const key = [t.name, t.type_line, f.power, f.toughness, t.oracle_text].join('|');
+      const g = groups.get(key);
+      if (g) names.forEach(n => g.from.add(n));
+      else groups.set(key, { card: t, from: new Set(names) });
+    }
+    const list = [...groups.values()].sort((a, b) => byName(a.card, b.card));
+    tokenMakers.clear();
+    const tiles = list.map(({ card, from }) => {
+      const by = [...from].sort(collator.compare).join(', ');
+      tokenMakers.set(card.id, by);
+      return `<div class="tk" data-id="${card.id}" title="Made by ${esc(by)}"><img loading="lazy" src="${esc(card.faces[0].small)}" alt="${esc(card.name)}"></div>`;
+    }).join('');
+    box.innerHTML = `<div class="curve-title"><span>${list.length
+      ? `${list.length} token${list.length === 1 ? '' : 's'} from this deck &middot; ${touchQuery.matches ? "tap" : "hover"} one for details`
+      : 'No cards in this deck make tokens.'}</span></div>
+      <div class="token-cards">${tiles}</div>`;
+    fitTokens();
+  } catch (e) {
+    if (tok === tokensTok) box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+}
+
+const VIEW_MODES = ['list', 'list2', 'grid-m', 'grid-l']; // grids are labelled Small and Large
 let viewMode = store.get('sparkritual.view');
-if (!VIEW_MODES.includes(viewMode)) viewMode = 'list2';
+if (viewMode === 'grid-s') viewMode = 'grid-m'; // the old Small grid was removed; its nearest size is today's Small
+// No saved choice yet: Small grid on phones (cards are easier to scan than tight rows there), Dual Column elsewhere.
+if (!VIEW_MODES.includes(viewMode)) viewMode = phoneQuery.matches ? 'grid-m' : 'list2';
 let viewStack = store.get('sparkritual.stack') === '1';
 
 // Shared by rows and tiles: legality + selection classes, and the hover action buttons.
@@ -1188,12 +1245,14 @@ function deckRow({ card, qty }) {
 
 /* ---------- Rendering: preview ---------- */
 
-function previewHtml(card, face, { identity = false, change = false } = {}) {
+function previewHtml(card, face, { identity = false, change = false, close = false, madeBy = '' } = {}) {
   const f = card.faces[face] || card.faces[0];
   const rules = f.oracle_text.split('\n').map(p => `<p>${symbols(p)}</p>`).join('');
   const stats = f.power != null ? `${esc(f.power)}/${esc(f.toughness)}` : f.loyalty ? `Loyalty ${esc(f.loyalty)}` : '';
   return `<div class="pv">
+    ${close ? '<button class="pv-close" data-close-sheet aria-label="Close preview">&#10005;</button>' : ''}
     <div class="pv-art">
+      ${close ? '<button class="pv-nav prev" data-nav="-1" aria-label="Previous card">&#8249;</button><button class="pv-nav next" data-nav="1" aria-label="Next card">&#8250;</button>' : ''}
       ${f.image ? `<img class="art" src="${esc(f.image)}" alt="${esc(f.name)}">` : ''}
       ${card.faces.length > 1 ? '<button class="flip" data-flip>Flip card</button>' : ''}
       ${change ? '<button class="print-btn" data-print>Change Printing</button>' : ''}
@@ -1205,6 +1264,7 @@ function previewHtml(card, face, { identity = false, change = false } = {}) {
       <dl>
         ${stats ? `<dt>P/T</dt><dd>${stats}</dd>` : ''}
         ${identity ? `<dt>Identity</dt><dd>${identitySymbols(card.color_identity)}</dd>` : ''}
+        ${madeBy ? `<dt>Made by</dt><dd>${esc(madeBy)}</dd>` : ''}
         <dt>Set</dt><dd>${esc(card.set_name)} (${esc(card.set)}${card.collector ? ' #' + esc(card.collector) : ''}), ${esc(cap(card.rarity))}</dd>
       </dl>
     </div>
@@ -1212,15 +1272,18 @@ function previewHtml(card, face, { identity = false, change = false } = {}) {
 }
 
 // A card preview panel. show(card, face) renders it, clear(text) shows a hint instead, and a click
-// on its Flip button turns the card over. `opts` are previewHtml options, or a function of the card.
-function makePreview(id, opts) {
+// on its Flip button turns the card over. `opts` are previewHtml options, or a function of the card;
+// onShow runs after each render.
+function makePreview(id, opts, onShow) {
   const el = $(id);
   const pv = { card: null, face: 0 };
   pv.show = (card, face = 0) => {
     pv.card = card; pv.face = face;
     el.innerHTML = previewHtml(card, face, typeof opts === 'function' ? opts(card) : opts);
+    onShow?.();
   };
-  pv.clear = text => { pv.card = null; pv.face = 0; el.innerHTML = `<div class="preview-empty">${text}</div>`; };
+  // text is plain text and is escaped: it can carry a profile name typed into the address bar.
+  pv.clear = text => { pv.card = null; pv.face = 0; el.innerHTML = `<div class="preview-empty">${esc(text)}</div>`; };
   el.addEventListener('click', e => {
     if (pv.card && e.target.closest('[data-flip]')) pv.show(pv.card, (pv.face + 1) % pv.card.faces.length);
   });
@@ -1228,7 +1291,9 @@ function makePreview(id, opts) {
 }
 
 const inDeck = c => !!state.cards[c.id] || state.commanders.some(x => x.id === c.id);
-const preview = makePreview('preview', card => ({ change: inDeck(card) }));   // deck builder
+// Deck builder. change: Change Printing, only on your own deck (a shared deck is read-only); close: the
+// phone sheet's X; madeBy: for a token, the deck's cards that make it.
+const preview = makePreview('preview', card => ({ change: inDeck(card) && !bodyIs('shared'), close: true, madeBy: tokenMakers.get(card.id) }), syncSheetNav);
 const listPreview = makePreview('homePreview', { identity: true });           // landing page, list view
 const draftPreview = makePreview('newPreview', { identity: true });           // new deck dialog
 let selectedCard = null;
@@ -1245,7 +1310,77 @@ function selectCard(c, el) {
   preview.show(c);
   document.querySelectorAll('#builder .sel').forEach(x => x.classList.remove('sel'));
   el.classList.add('sel');
+  openSheet(el);
 }
+
+// Phones have no room for a preview column: the preview stays hidden until a card is tapped, then
+// opens as a centred pop-up. It closes with its X, a tap on the backdrop, Escape or navigating away.
+// Its ‹ › arrows (and the arrow keys) step through the list the card was tapped in, in on-screen order.
+const SHEET_LISTS = '#deckList, #commanderSlots, #hand, #tokens, #searchResults';
+let sheetSeq = null; // { box: container id, ids: card ids in order (a hand can repeat one), i: current }
+
+function openSheet(fromEl) {
+  if (!phoneQuery.matches) return;
+  const item = fromEl?.closest('[data-id]'), box = item?.closest(SHEET_LISTS);
+  if (box) {
+    const items = [...box.querySelectorAll('[data-id]')];
+    sheetSeq = { box: box.id, ids: items.map(x => x.dataset.id), i: items.indexOf(item) };
+  } else sheetSeq = null;
+  document.body.classList.add('pv-sheet');
+  $('sheetBackdrop').hidden = false;
+  $('preview').scrollTop = 0;
+  syncSheetNav();
+}
+
+function stepSheet(d) {
+  if (!sheetSeq) return;
+  const i = sheetSeq.i + d, c = cache.get(sheetSeq.ids[i]);
+  if (!c) return; // past either end
+  sheetSeq.i = i;
+  if (sheetSeq.box === 'deckList' || sheetSeq.box === 'commanderSlots') {
+    // Stepping through the deck moves its selection highlight along too.
+    selectedCard = c;
+    document.querySelectorAll('#builder .sel').forEach(x => x.classList.remove('sel'));
+    const el = $(sheetSeq.box).querySelectorAll('[data-id]')[i];
+    if (el?.dataset.id === c.id) el.classList.add('sel');
+  }
+  preview.show(c);
+  $('preview').scrollTop = 0;
+}
+
+// Arrows show only with something to step to, and dim at either end of the list.
+function syncSheetNav() {
+  const n = sheetSeq ? sheetSeq.ids.length : 0;
+  $('preview').querySelectorAll('[data-nav]').forEach(b => {
+    const to = (sheetSeq?.i ?? 0) + +b.dataset.nav;
+    b.hidden = n < 2;
+    b.disabled = to < 0 || to >= n;
+  });
+}
+$('preview').addEventListener('click', e => {
+  const b = e.target.closest('[data-nav]');
+  if (b) stepSheet(+b.dataset.nav);
+});
+document.addEventListener('keydown', e => {
+  if (!bodyIs('pv-sheet') || document.querySelector('dialog[open]')) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepSheet(e.key === 'ArrowLeft' ? -1 : 1); }
+});
+function closeSheet() {
+  document.body.classList.remove('pv-sheet');
+  $('sheetBackdrop').hidden = true;
+}
+phoneQuery.addEventListener('change', closeSheet); // e.g. rotating to a wider screen
+$('sheetBackdrop').addEventListener('click', closeSheet);
+$('preview').addEventListener('click', e => { if (e.target.closest('[data-close-sheet]')) closeSheet(); });
+document.addEventListener('keydown', e => {
+  // An open dialog (e.g. Change Printing) takes Escape first.
+  if (e.key === 'Escape' && bodyIs('pv-sheet') && !document.querySelector('dialog[open]')) closeSheet();
+});
+// Test hand and token cards preview on hover; a tap (or click) shows them too, as a sheet on phones.
+['hand', 'tokens'].forEach(id => $(id).addEventListener('click', e => {
+  const item = e.target.closest('[data-id]'), c = cache.get(item?.dataset.id);
+  if (c) { preview.show(c); openSheet(item); }
+}));
 
 /* ---------- Search ---------- */
 
@@ -1307,10 +1442,11 @@ function appendResults(cards) {
   renderResultStates();
 }
 
+// The info button only shows on touch screens (no hover preview there); tapping the row still adds the card.
 function resultRow(c) {
   return `<div class="row" data-id="${c.id}">
     <span class="nm">${esc(c.name)}</span>${c.game_changer ? GC_ICON : ''}<span class="set">${esc(c.set)}</span>
-    <span class="cost">${symbols(c.mana_cost)}</span></div>`;
+    <span class="cost">${symbols(c.mana_cost)}</span><button class="info-btn" data-info title="Preview" aria-label="Preview ${esc(c.name)}">i</button></div>`;
 }
 
 function renderResultStates() {
@@ -1370,6 +1506,7 @@ const printsCache = new Map(); // card name -> all printings
 let printTarget = null, printList = [];
 
 async function openPrintings(card) {
+  if (bodyIs('shared')) return; // someone else's deck: read-only
   printTarget = card;
   $('printTitle').textContent = `Choose Printing: ${card.name}`;
   $('printFilter').value = '';
@@ -1397,6 +1534,7 @@ function renderPrintings() {
 }
 
 function swapPrinting(oldCard, nu) {
+  if (bodyIs('shared')) return;
   const e = state.cards[oldCard.id];
   if (e) { delete state.cards[oldCard.id]; state.cards[nu.id] = { card: nu, qty: e.qty }; }
   else {
@@ -1426,9 +1564,12 @@ function hoverHandler(e) {
   if (c && c !== preview.card) preview.show(c);
 }
 
-['deckList', 'searchResults', 'commanderSlots', 'hand'].forEach(id => {
+['deckList', 'searchResults', 'commanderSlots', 'hand', 'tokens'].forEach(id => {
   $(id).addEventListener('mouseover', hoverHandler);
   $(id).addEventListener('mouseleave', () => {
+    // Touch screens send a simulated mouseleave when the pop-up's arrows are tapped; the pop-up owns
+    // the preview while it's open, so don't reset it underneath.
+    if (bodyIs('pv-sheet')) return;
     const back = selectedCard || state.commanders[0];
     if (back && back !== preview.card) showDefaultPreview();
   });
@@ -1449,7 +1590,9 @@ function clearSearch() {
 
 $('searchResults').addEventListener('click', e => {
   const row = e.target.closest('[data-id]');
-  if (row && !row.classList.contains('owned')) pickResult(cache.get(row.dataset.id));
+  if (!row) return;
+  if (e.target.closest('[data-info]')) { preview.show(cache.get(row.dataset.id)); openSheet(row); return; }
+  if (!row.classList.contains('owned')) pickResult(cache.get(row.dataset.id));
 });
 
 // Clicking anywhere that isn't a card or an interactive element deselects the selected card.
@@ -1563,16 +1706,21 @@ function showDeckTitle() {
   sizeDeckNameInput();
 }
 
-// Grow/shrink the inline name input to fit its text (CSS caps it at 50vw).
+// Size the inline name box to its text: as wide as the name (CSS caps it at the row's width), and as tall
+// as the lines it wraps onto. It's a one-line field in a <textarea> only so a long name can wrap.
 const nameCtx = document.createElement('canvas').getContext('2d');
 function sizeDeckNameInput() {
   const input = $('deckNameInput');
   const cs = getComputedStyle(input);
   nameCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const text = nameCtx.measureText(input.value || input.placeholder).width;
-  const chrome = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
-  input.style.width = `${Math.ceil(text + chrome) + 2}px`;
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const borderX = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+  input.style.width = `${Math.ceil(text + padX + borderX) + 2}px`;
+  input.style.height = 'auto';
+  input.style.height = `${input.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)}px`;
 }
+addEventListener('resize', sizeDeckNameInput); // a narrower row can mean more lines
 
 function commitDeckName() {
   const input = $('deckNameInput');
@@ -1586,7 +1734,12 @@ function commitDeckName() {
 }
 
 $('deckNameInput').placeholder = 'Untitled Deck';
-$('deckNameInput').addEventListener('input', sizeDeckNameInput);
+// A name is one line: pasted line breaks become spaces (Enter saves instead, below).
+$('deckNameInput').addEventListener('input', () => {
+  const input = $('deckNameInput');
+  if (/[\r\n]/.test(input.value)) input.value = input.value.replace(/\s*[\r\n]+\s*/g, ' ');
+  sizeDeckNameInput();
+});
 $('deckNameInput').addEventListener('change', commitDeckName);
 $('deckNameInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); $('deckNameInput').blur(); }
@@ -1597,6 +1750,8 @@ $('deckNameInput').addEventListener('focus', () => $('deckNameInput').select());
 $('settingsBtn').addEventListener('click', () => {
   $('setName').value = state.name;
   $('setDesc').value = state.description;
+  $('setBracketAuto').textContent = state.commanders.length ? `Auto (estimated: Bracket ${estimateBracket().level})` : 'Auto';
+  $('setBracket').value = state.bracket || '';
   $('shareBox').hidden = !(Cloud.enabled && Cloud.user);
   $('setVis').value = state.visibility;
   $('shareHidden').hidden = Cloud.profile?.decks_visible !== false;
@@ -1606,9 +1761,13 @@ $('settingsSave').addEventListener('click', () => {
   state.name = $('setName').value.trim() || 'Untitled Deck';
   state.description = $('setDesc').value.trim();
   state.visibility = $('setVis').value;
+  // Only record a bracket once it's been changed, so untouched decks never send one (see Cloud.toRow).
+  const bracket = $('setBracket').value ? +$('setBracket').value : null;
+  if (bracket !== (state.bracket ?? null)) state.bracket = bracket;
   persist();
   flushDeck(state.id); // so a visibility change reaches the server right away
   showDeckTitle();
+  renderDeck(); // the status line shows the bracket
   $('settingsDialog').close();
 });
 $('shareHidden').querySelector('a').href = hrefFor('account');
@@ -1863,7 +2022,8 @@ const lastPushed = new Map();  // deck id -> signature of the last row we know t
 let sharedInfo = null, sharedTok = 0, sharedId = null;
 
 const rowSig = row => JSON.stringify({ ...row, updated_at: 0 });
-const setSync = (text, bad) => setMsg('syncState', text, bad);
+// The title repeats the text, since phones may shorten a long error with "…".
+const setSync = (text, bad) => { setMsg('syncState', text, bad); $('syncState').title = text; };
 
 // Hamburger menu: Account Settings near the top, and Log in / Sign out swapping at the bottom.
 function updateAuthUi() {
@@ -1916,7 +2076,7 @@ async function hydrate(row) {
   for (const [id, qty] of Object.entries(row.cards)) if (cache.has(id)) cards[id] = { card: cache.get(id), qty };
   return {
     id: row.id, name: row.name, description: row.description, visibility: row.visibility,
-    commanders: row.commanders.map(id => cache.get(id)).filter(Boolean), cards, sort: row.sort,
+    commanders: row.commanders.map(id => cache.get(id)).filter(Boolean), cards, sort: row.sort, bracket: row.bracket ?? undefined,
     updated: Date.parse(row.updated_at) || Date.now(),
   };
 }
@@ -1990,9 +2150,10 @@ function leaveViewer() {
 let profileTok = 0;
 const profileCache = new Map(); // lower-case name -> loaded profile, so Back from one of its decks is instant
 
-function showProfileTitle() {
-  const text = viewing.error ? 'Player not found' : `${viewing.owner || viewing.name}'s decks`;
-  $('profileTitle').textContent = text;
+function setProfileTabTitle() {
+  // The browser tab's title (the page shows the owner in each deck's details instead). Only a missing
+  // (or hidden) player is "not found"; a failed card lookup keeps the normal title.
+  const text = viewing.notFound ? 'Player not found' : `${viewing.owner || viewing.name}'s decks`;
   document.title = `${text} - SparkRitual`;
 }
 
@@ -2004,7 +2165,7 @@ async function openProfile(name) {
   document.body.classList.add('home', 'profile');
   viewing = profileCache.get(key) || { name, decks: null };
   if (!viewing.decks) showLoading();
-  showProfileTitle();
+  setProfileTabTitle();
   homeSel = 0;
   homeList = [];
   renderHome();
@@ -2013,7 +2174,12 @@ async function openProfile(name) {
     await Cloud.ready;
     if (!Cloud.enabled) throw new Error('Online decks are not set up on this site.');
     const p = await Cloud.getProfile(name);
-    if (!p) throw new Error(`There's no public page for "${name}". The name may be wrong, or this player keeps their decks hidden.`);
+    if (!p) {
+      if (tok !== profileTok) return;
+      viewing = { name, decks: null, notFound: true, error: `There's no public page for "${name}". The name may be wrong, or this player keeps their decks hidden.` };
+      setProfileTabTitle(); renderHome(); hideLoading();
+      return;
+    }
     // One batched card lookup for every deck, then each deck builds from the cache.
     const ids = [...new Set(p.decks.flatMap(r => [...r.commanders, ...Object.keys(r.cards)]))].filter(id => !cache.has(id));
     await collection(ids.map(id => ({ id })));
@@ -2025,7 +2191,7 @@ async function openProfile(name) {
     if (tok !== profileTok) return;
     viewing = { name, decks: null, error: e.message };
   }
-  showProfileTitle();
+  setProfileTabTitle();
   renderHome();
   coverReady().then(hideLoading);
 }
@@ -2035,6 +2201,7 @@ async function openShared(id) {
   leaveViewer();
   sharedId = id;
   const tok = ++sharedTok;
+  showLoading(); // until revealDeck() sees its images loaded, or the deck turns out to be unavailable
   document.body.classList.remove('home');
   document.body.classList.add('shared');
   state.id = null; // nothing from this view is ever saved locally
@@ -2049,19 +2216,31 @@ async function openShared(id) {
     if (!row) throw new Error('This deck was not found, or it is private.');
     const d = await hydrate(row);
     if (tok !== sharedTok) return;
-    Object.assign(state, { id: null, name: d.name, description: d.description, visibility: d.visibility, commanders: d.commanders, cards: d.cards, sort: d.sort || 'type' });
+    Object.assign(state, { id: null, name: d.name, description: d.description, visibility: d.visibility, commanders: d.commanders, cards: d.cards, sort: d.sort || 'type', bracket: d.bracket });
     sharedInfo = { source: d, owner: row.owner, ownerId: row.owner_id };
     document.title = `${d.name} - SparkRitual`;
-    $('deckTitle').textContent = `${d.name} by ${row.owner}`;
+    // The author's name links to their public profile (a shared deck means their decks are visible).
+    const profile = `users/${encodeURIComponent(row.owner)}`;
+    $('deckTitle').innerHTML = `${esc(d.name)} by <a class="owner-link" href="${esc(hrefFor(profile))}" data-route="${esc(profile)}" title="View ${esc(row.owner)}'s decks">${esc(row.owner)}</a>`;
     $('sharedDesc').textContent = d.description || '';
     resetBuilder();
     updateCopyBtn();
+    revealDeck();
   } catch (e) {
     if (tok !== sharedTok) return;
     $('deckTitle').textContent = 'Deck unavailable';
     $('deckList').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    hideLoading();
   }
 }
+
+// The author link routes inside the app; ctrl/cmd/middle-click still opens a new tab.
+$('deckTitle').addEventListener('click', e => {
+  const a = e.target.closest('a[data-route]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  e.preventDefault();
+  go(a.dataset.route);
+});
 
 $('copyBtn').addEventListener('click', () => {
   const s = sharedInfo;

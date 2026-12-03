@@ -2,7 +2,7 @@
 
 create table public.profiles (
   id           uuid primary key references auth.users(id) on delete cascade,
-  display_name text not null unique check (char_length(display_name) between 2 and 32),
+  display_name text not null unique check (display_name ~ '^[A-Za-z0-9_]{2,32}$'), -- the app's rule, enforced here too
   decks_visible boolean not null default true, -- false: nobody else can open any of your decks
   created_at   timestamptz not null default now()
 );
@@ -15,9 +15,10 @@ create table public.decks (
   name        text not null default 'Untitled Deck' check (char_length(name) <= 80),
   description text not null default '' check (char_length(description) <= 5000),
   visibility  text not null default 'private' check (visibility in ('private', 'unlisted', 'public')),
-  commanders  jsonb not null default '[]',
-  cards       jsonb not null default '{}',
+  commanders  jsonb not null default '[]' check (pg_column_size(commanders) <= 4096),
+  cards       jsonb not null default '{}' check (pg_column_size(cards) <= 65536),        -- a full deck is ~5 KB
   sort        text not null default 'type',
+  bracket     smallint check (bracket between 1 and 5), -- set by the owner; null = use the estimate
   updated_at  timestamptz not null default now()
 );
 create index decks_owner_idx on public.decks (owner_id);
@@ -45,6 +46,7 @@ returns json language sql security definer set search_path = public stable as $$
   select json_build_object(
     'id', d.id, 'name', d.name, 'description', d.description,
     'visibility', d.visibility, 'commanders', d.commanders, 'cards', d.cards, 'sort', d.sort,
+    'bracket', d.bracket,
     'owner', p.display_name, 'owner_id', d.owner_id, 'updated_at', d.updated_at)
   from public.decks d join public.profiles p on p.id = d.owner_id
   where d.id = p_id
@@ -105,7 +107,8 @@ returns json language sql security definer set search_path = public stable as $$
     'decks', coalesce((
       select json_agg(json_build_object(
         'id', d.id, 'name', d.name, 'description', d.description, 'visibility', d.visibility,
-        'commanders', d.commanders, 'cards', d.cards, 'sort', d.sort, 'updated_at', d.updated_at))
+        'commanders', d.commanders, 'cards', d.cards, 'sort', d.sort, 'bracket', d.bracket,
+        'updated_at', d.updated_at))
       from public.decks d
       where d.owner_id = p.id and d.visibility in ('unlisted', 'public')
     ), '[]'::json))
@@ -113,3 +116,16 @@ returns json language sql security definer set search_path = public stable as $$
   where lower(p.display_name) = lower(p_name) and p.decks_visible;
 $$;
 grant execute on function public.get_profile_decks(text) to anon, authenticated;
+
+-- At most 500 decks per account (existing decks pass, since the app saves with an upsert).
+create or replace function public.limit_decks_per_owner()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.decks where id = new.id) then return new; end if;
+  if (select count(*) from public.decks where owner_id = new.owner_id) >= 500 then
+    raise exception 'Deck limit reached (500 decks per account).';
+  end if;
+  return new;
+end $$;
+create trigger decks_per_owner_limit before insert on public.decks
+  for each row execute function public.limit_decks_per_owner();

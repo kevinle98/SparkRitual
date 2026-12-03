@@ -39,6 +39,10 @@ const Cloud = (() => {
   api.ready = !api.enabled ? Promise.resolve() : new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+    // Subresource integrity: the browser refuses the file if the CDN ever serves anything but this exact
+    // version. Update the hash together with the version number.
+    s.integrity = 'sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o';
+    s.crossOrigin = 'anonymous';
     s.onload = resolve;
     s.onerror = () => reject(new Error('Could not load the Supabase library'));
     document.head.appendChild(s);
@@ -76,6 +80,8 @@ const Cloud = (() => {
   };
 
   // Decks are stored as ids and quantities only; card data is re-fetched from Scryfall.
+  // bracket (1-5, or null for "use the estimate") is only sent once the owner has touched the setting,
+  // so decks never given one keep syncing even on a database without the column (migration 003).
   api.toRow = d => ({
     id: d.id,
     owner_id: api.user.id,
@@ -85,6 +91,7 @@ const Cloud = (() => {
     sort: d.sort || 'type',
     commanders: d.commanders.map(c => c.id),
     cards: Object.fromEntries(Object.values(d.cards).map(e => [e.card.id, e.qty]).sort((a, b) => (a[0] < b[0] ? -1 : 1))),
+    ...(d.bracket !== undefined && { bracket: d.bracket }),
     updated_at: new Date(d.updated || Date.now()).toISOString(),
   });
 

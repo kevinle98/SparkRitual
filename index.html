@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@100..900&family=Lexend:wght@100..900&display=swap">
-    <link rel="stylesheet" href="styles.css?v=20261112l">
+    <link rel="stylesheet" href="styles.css?v=20261203zc">
   </head>
 
   <body class="home">
@@ -32,11 +32,8 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
       </button>
       <h1><a href="#"><img class="logo" src="logo.svg?v=20261112a" alt=""><span class="brand-text">SparkRitual</span></a></h1>
-      <span id="deckTitle" class="deck-title builder-only"></span>
-      <span id="profileTitle" class="deck-title profile-only"></span>
-      <input id="deckNameInput" class="deck-name-input builder-only" type="text" maxlength="100" spellcheck="false" autocomplete="off" aria-label="Deck name" title="Click to rename">
       <div class="spacer"></div>
-      <label class="builder-only">Sort
+      <label class="builder-only wide-only">Sort
         <select id="sortSelect">
           <option value="type" selected>Card Type</option>
           <option value="name">Alphabetical</option>
@@ -44,19 +41,20 @@
           <option value="color">Color</option>
         </select>
       </label>
-      <button id="viewBtn" class="builder-only">View Options</button>
-      <button id="settingsBtn" class="builder-only">Deck Settings</button>
-      <button id="listBtn" class="builder-only">Import / Export</button>
-      <span id="syncState" class="sync builder-only"></span>
+      <button id="viewBtn" class="builder-only wide-only">View Options</button>
+      <button id="settingsBtn" class="builder-only wide-only">Deck Settings</button>
+      <button id="listBtn" class="builder-only wide-only">Import / Export</button>
+      <!-- Phones: Sort, View Options, Deck Settings and Import / Export move into this menu (see app.js). -->
+      <button id="builderMore" class="builder-only phone-only more-btn" title="Deck options" aria-label="Deck options" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
       <button id="copyBtn" class="shared-only">Copy to my decks</button>
-      <label class="home-only">View
+      <label class="home-only wide-only">View
         <select id="homeView">
           <option value="carousel" selected>Carousel</option>
           <option value="gallery">Gallery</option>
           <option value="list">List</option>
         </select>
       </label>
-      <label class="home-only">Sort
+      <label class="home-only wide-only">Sort
         <select id="homeSort">
           <option value="commander">Commander Name</option>
           <option value="name">Deck Name</option>
@@ -67,7 +65,9 @@
           <option value="cost">Cost</option>
         </select>
       </label>
-      <button id="homeSortDir" class="home-only" title="Reverse sort order" aria-label="Reverse sort order"></button>
+      <button id="homeSortDir" class="home-only wide-only" title="Reverse sort order" aria-label="Reverse sort order"></button>
+      <!-- Phones: View, Sort and sort order move into this menu (see app.js). -->
+      <button id="homeMore" class="home-only phone-only more-btn" title="View and sort options" aria-label="View and sort options" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
     </header>
 
     <main class="home-page" id="home" data-view="carousel">
@@ -238,8 +238,17 @@
 
     <main class="layout" id="builder">
       <aside class="panel preview" id="preview"></aside>
+      <!-- Phones: the preview opens as a bottom sheet over this backdrop when a card is tapped. -->
+      <div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
 
       <section class="panel deck">
+        <!-- The deck's name (your own: editable in place; someone else's: "Name by author", linking to
+             their profile) and its online sync status. -->
+        <div class="deck-head">
+          <span id="deckTitle" class="deck-title"></span>
+          <textarea id="deckNameInput" class="deck-name-input" rows="1" maxlength="100" spellcheck="false" autocomplete="off" aria-label="Deck name" title="Click to rename"></textarea>
+          <span id="syncState" class="sync"></span>
+        </div>
         <div class="searchbar" id="searchBar">
           <input id="searchInput" type="search" placeholder="Create a deck to start searching" autocomplete="off" disabled>
           <div id="searchDrop" class="drop">
@@ -260,15 +269,17 @@
       <section id="tray" class="tray collapsed" data-tab="curve">
         <div class="tray-head">
           <div class="tabs">
-            <button data-tab="curve" class="active">Mana Curve</button>
-            <button data-tab="hand">Test Hand</button>
+            <button data-tab="curve" aria-pressed="false">Mana Curve</button>
+            <button data-tab="hand" aria-pressed="false">Test Hand</button>
+            <button data-tab="tokens" aria-pressed="false">Tokens</button>
           </div>
-          <div id="handActions" class="hand-actions"></div>
+          <div id="handActions" class="hand-actions" hidden></div>
           <button id="trayToggle" class="tray-toggle" title="Show" aria-label="Show panel" aria-expanded="false">&#9660;</button>
         </div>
         <div class="tray-body">
           <div id="curve" class="curve"></div>
-          <div id="hand" class="hand"></div>
+          <div id="hand" class="hand" hidden></div>
+          <div id="tokens" class="tokens" hidden></div>
         </div>
       </section>
     </main>
@@ -303,8 +314,7 @@
       <label class="view-opt"><input type="radio" name="viewMode" value="list"> Single</label>
       <label class="view-opt"><input type="radio" name="viewMode" value="list2"> Dual Column</label>
       <h3 class="view-h">Grid</h3>
-      <label class="view-opt"><input type="radio" name="viewMode" value="grid-s"> Small</label>
-      <label class="view-opt"><input type="radio" name="viewMode" value="grid-m"> Medium</label>
+      <label class="view-opt"><input type="radio" name="viewMode" value="grid-m"> Small</label>
       <label class="view-opt"><input type="radio" name="viewMode" value="grid-l"> Large</label>
       <label class="view-opt"><input type="checkbox" id="viewStack"> Stacked</label>
     </dialog>
@@ -316,6 +326,17 @@
       </div>
       <label class="field">Name<input id="setName" type="text" maxlength="80"></label>
       <label class="field">Description<textarea id="setDesc" rows="6" placeholder="Strategy, notes, upgrades to make..."></textarea></label>
+      <label class="field">Bracket
+        <select id="setBracket">
+          <option value="" id="setBracketAuto">Auto</option>
+          <option value="1">Bracket 1 &ndash; Exhibition</option>
+          <option value="2">Bracket 2 &ndash; Core</option>
+          <option value="3">Bracket 3 &ndash; Upgraded</option>
+          <option value="4">Bracket 4 &ndash; Optimized</option>
+          <option value="5">Bracket 5 &ndash; cEDH</option>
+        </select>
+        <span class="msg">Auto estimates from Game Changers, extra turns, mass land denial and tutors. Set it yourself when you know better, like a cEDH list or a Bracket 3 deck with no Game Changers.</span>
+      </label>
       <div id="shareBox" class="field" hidden>
         Visibility
         <select id="setVis">
@@ -425,7 +446,10 @@
 
 
     <script src="config.js?v=20261111k"></script>
-    <script src="cloud.js?v=20261111k"></script>
-    <script src="app.js?v=20261112g"></script>
+    <script src="cloud.js?v=20261203b"></script>
+    <!-- Order matters: scryfall.js and rules.js define helpers app.js uses as it starts up. -->
+    <script src="scryfall.js?v=20261203c"></script>
+    <script src="rules.js?v=20261203b"></script>
+    <script src="app.js?v=20261203ze"></script>
   </body>
 </html>

@@ -5,3 +5,29 @@ RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(decks|users|account|login|welcome|about|terms|privacy)(/|$) index.html [L]
+
+# Project files that aren't part of the website stay private if they were uploaded with it: source
+# control (.git), the database schema and migrations (.sql) and docs (.md). They answer "404 Not Found".
+RedirectMatch 404 (?i)/\.git(/|$)
+RedirectMatch 404 (?i)\.(sql|md)$
+
+# Security headers for every response:
+# - nosniff: browsers use each file's declared type instead of guessing (no running a file as a script).
+# - Referrer-Policy: other sites see only "sparkritual.io", not the full address of the page a link was on.
+# - X-Frame-Options: no other site can show this one inside a frame (stops click-jacking tricks).
+# - Permissions-Policy: the site never uses the camera, microphone or location, so they're switched off.
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# Browsers may keep the page, scripts and styles, but must check with the server before reusing them.
+# Unchanged files cost a tiny "304 Not Modified" reply; changed ones are fetched at once, so a deploy
+# shows up on the next load instead of whenever the browser's own guess at freshness runs out.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|svg)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
