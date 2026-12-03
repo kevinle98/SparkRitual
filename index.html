@@ -13,14 +13,17 @@
          If SparkRitual sits in a subfolder of the domain, change "/" to "/that-folder/". -->
     <script>if (location.protocol !== 'file:') document.write('<base href="/">');</script>
     <link rel="icon" type="image/svg+xml" href="logo.svg?v=20261112a">
-    <script>try { if (localStorage.getItem('sparkritual.theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
+    <script>try { var t = localStorage.getItem('sparkritual.theme'); if (t === 'light' || t === 'commander') document.documentElement.dataset.theme = t; } catch (e) {}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@100..900&family=Lexend:wght@100..900&display=swap">
-    <link rel="stylesheet" href="styles.css?v=20261203zc">
+    <link rel="stylesheet" href="styles.css?v=20261203zi">
   </head>
 
   <body class="home">
+    <!-- Commander theme: the current commander's art, blurred and tinted, behind every page. Two layers
+         so a new commander's art can fade in over the old one (backdrop code in app.js). -->
+    <div id="cmdBackdrop" class="cmd-backdrop" aria-hidden="true"><div class="bd-layer"></div><div class="bd-layer"></div></div>
     <!-- Loading screen: visible from the first paint; app.js hides it once the landing page is ready. -->
     <div id="loading" class="loading" role="status">
       <svg viewBox="-232 -232 464 464" aria-hidden="true"><circle cx="0" cy="-136" r="94" fill="#AE76D4"/><circle cx="-117.8" cy="68" r="94" fill="#906DBD"/><circle cx="117.8" cy="68" r="94" fill="#62488F"/></svg>
@@ -257,13 +260,16 @@
             <button id="moreBtn" hidden>Load more</button>
           </div>
         </div>
-        <div class="commander-box">
-          <div class="box-title">Commander <span id="identityLabel" class="identity"></span></div>
-          <div id="commanderSlots" class="slots"></div>
+        <!-- The Commander theme scrolls only this part, under a fixed name and search bar (styles.css). -->
+        <div class="deck-scroll">
+          <div class="commander-box">
+            <div class="box-title">Commander <span id="identityLabel" class="identity"></span></div>
+            <div id="commanderSlots" class="slots"></div>
+          </div>
+          <div id="sharedDesc" class="desc shared-only"></div>
+          <div id="deckStatus" class="status"></div>
+          <div id="deckList"></div>
         </div>
-        <div id="sharedDesc" class="desc shared-only"></div>
-        <div id="deckStatus" class="status"></div>
-        <div id="deckList"></div>
       </section>
 
       <section id="tray" class="tray collapsed" data-tab="curve">
@@ -441,7 +447,15 @@
         <h2>Settings</h2>
         <button data-close>Close</button>
       </div>
-      <label class="setting-row"><input id="darkModeToggle" type="checkbox" checked> Dark mode</label>
+      <div class="setting-row theme-row">
+        <span id="themeLabel">Theme</span>
+        <div class="segmented" id="themePicker" role="radiogroup" aria-labelledby="themeLabel">
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="commander"><span>Commander</span></label>
+        </div>
+      </div>
+      <p class="msg theme-note">Commander puts your commander's art, frosted, behind the whole site.</p>
     </dialog>
 
 
@@ -450,6 +464,6 @@
     <!-- Order matters: scryfall.js and rules.js define helpers app.js uses as it starts up. -->
     <script src="scryfall.js?v=20261203c"></script>
     <script src="rules.js?v=20261203b"></script>
-    <script src="app.js?v=20261203ze"></script>
+    <script src="app.js?v=20261203zi"></script>
   </body>
 </html>

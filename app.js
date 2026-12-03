@@ -54,6 +54,53 @@ const bodyIs = cls => document.body.classList.contains(cls);
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+
+/* ---------- Theme ---------- */
+
+// "dark" (default), "light" or "commander", from data-theme on <html>.
+const themeNow = () => document.documentElement.dataset.theme || 'dark';
+
+// Commander theme backdrop: the art crop of the commander(s) on screen, blurred under a dark tint
+// (styling in .cmd-backdrop). Partners show side by side. The last art shown is remembered, so pages
+// without a commander (account, about) and the next visit open on it. Nothing loads while another
+// theme is on.
+const BACKDROP_KEY = 'sparkritual.backdrop';
+const safeUrl = u => /^https:\/\/[^"'\\\s()]+$/.test(u) ? u : '';
+const artCrop = c => safeUrl((c?.faces?.[0]?.image || '').replace('/normal/', '/art_crop/'));
+const backdrop = { wanted: [], shown: null, timer: 0, front: 0, tok: 0 };
+try { backdrop.wanted = (JSON.parse(store.get(BACKDROP_KEY)) || []).map(safeUrl).filter(Boolean); } catch { /* none saved */ }
+
+function paintBackdrop() {
+  if (themeNow() !== 'commander') return;
+  const urls = backdrop.wanted, key = urls.join(' ');
+  if (key === backdrop.shown) return;
+  backdrop.shown = key;
+  const tok = ++backdrop.tok;
+  const swap = () => {
+    if (tok !== backdrop.tok) return; // a newer commander took over while this art loaded
+    const layers = $('cmdBackdrop').children;
+    backdrop.front ^= 1;
+    layers[backdrop.front].replaceChildren(...urls.map(u => {
+      const art = document.createElement('div');
+      art.style.backgroundImage = `url("${u}")`;
+      return art;
+    }));
+    layers[backdrop.front].classList.add('on');
+    layers[backdrop.front ^ 1].classList.remove('on');
+  };
+  // Cross-fade only once the new art has loaded, so the old art never gives way to a blank.
+  Promise.all(urls.map(u => new Promise(res => { const img = new Image(); img.onload = img.onerror = res; img.src = u; }))).then(swap);
+}
+
+// Called whenever the commander on screen may have changed. A short delay lets a fast carousel swipe
+// settle before any art loads. A deck without a commander shows the plain tinted backdrop.
+function setBackdrop(commanders) {
+  const urls = (commanders || []).map(artCrop).filter(Boolean).slice(0, 2);
+  backdrop.wanted = urls;
+  if (urls.length) store.set(BACKDROP_KEY, JSON.stringify(urls));
+  clearTimeout(backdrop.timer);
+  backdrop.timer = setTimeout(paintBackdrop, 200);
+}
 // Loading indicator: the logo's three circles revolving around their centre (styling in .spinner).
 const spinnerHtml = (label = 'Loading...') => `<div class="spinner" role="status"><svg viewBox="-232 -232 464 464" aria-hidden="true"><circle cx="0" cy="-136" r="94" fill="#AE76D4"/><circle cx="-117.8" cy="68" r="94" fill="#906DBD"/><circle cx="117.8" cy="68" r="94" fill="#62488F"/></svg><span>${esc(label)}</span></div>`;
 
@@ -437,6 +484,7 @@ function renderHome() {
   // the gallery and list on the first.
   const fresh = !keepId ? (homeView === 'carousel' ? Math.floor((homeList.length - 1) / 2) : 0) : homeSel;
   homeSel = Math.max(0, Math.min(kept >= 0 ? kept : fresh, homeList.length - 1));
+  if (homeList.length) setBackdrop(homeList[homeSel].commanders);
   stopStepping();
   deckMenu.close();
   const carousel = $('carousel');
@@ -612,6 +660,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric'
 
 function renderInfo() {
   const d = homeList[homeSel];
+  setBackdrop(d.commanders);
   $('prevBtn').disabled = homeSel === 0;
   $('nextBtn').disabled = homeSel === homeList.length - 1;
   const rows = [['Commander', esc(commanderName(d))], ['Bracket', deckBracket(d).level], ['Color Identity', identitySymbols(deckIdentity(d))]];
@@ -795,6 +844,7 @@ function showHomePreview(d) {
 function selectListRow(i) {
   if (!homeList.length) return;
   homeSel = homeTarget = Math.max(0, Math.min(i, homeList.length - 1));
+  setBackdrop(homeList[homeSel].commanders);
   const rows = $('deckTable').tBodies[0].rows;
   for (const r of rows) r.classList.toggle('sel', +r.dataset.i === homeSel);
   if (rows[homeSel]) rows[homeSel].scrollIntoView({ block: 'nearest' });
@@ -1014,6 +1064,7 @@ function renderCommanders() {
     slots.push('<div class="slot"><span class="nm label">Partner / Background (optional)</span><button data-pick-cmd>Add</button></div>');
   }
   $('commanderSlots').innerHTML = slots.join('');
+  setBackdrop(state.commanders);
   $('identityLabel').innerHTML = state.commanders.length ? 'Identity: ' + identitySymbols(identity()) : '';
 }
 
@@ -2282,13 +2333,27 @@ sideNav.addEventListener('click', e => {
   if (e.target.closest('.side-nav-item')) sideNav.close();
 }, true);
 
-// Dark mode is the default; only the light choice is stored (index.html applies it before first paint).
-$('darkModeToggle').checked = document.documentElement.dataset.theme !== 'light';
-$('darkModeToggle').addEventListener('change', e => {
-  const dark = e.target.checked;
-  if (dark) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = 'light';
-  store.set('sparkritual.theme', dark ? null : 'light');
-});
+// Settings > Theme. Dark is the default and is stored as nothing (index.html applies the stored choice
+// before first paint).
+for (const r of document.querySelectorAll('#themePicker input')) {
+  r.checked = r.value === themeNow();
+  r.addEventListener('change', () => {
+    if (r.value === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = r.value;
+    store.set('sparkritual.theme', r.value === 'dark' ? null : r.value);
+    paintBackdrop();
+  });
+}
+paintBackdrop(); // the last commander's art, until a page shows its own
+
+// The deck column's search bar is "stuck" once the deck name above it has scrolled up past it (until
+// then the name sits right above the bar). This only happens on phones, where the page scrolls; the
+// Commander theme then frosts the bar. A capturing listener hears whichever element scrolls.
+// (Browsers fire scroll events at most once a frame, so measuring here directly is cheap.)
+const deckHead = document.querySelector('.deck-head');
+document.addEventListener('scroll', () => {
+  if (bodyIs('home')) return;
+  $('searchBar').classList.toggle('stuck', deckHead.getBoundingClientRect().bottom < $('searchBar').getBoundingClientRect().top);
+}, { capture: true, passive: true });
 
 /* Login page (/login): Google or Discord */
 
