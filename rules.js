@@ -92,6 +92,7 @@ const deckEntries = (commanders = [], cards = {}) => [...commanders.map(card => 
 const allCards = (commanders, cards) => deckEntries(commanders, cards).map(e => e.card);
 
 // Heuristic only: counts Game Changers, extra-turn cards, mass land denial and tutors.
+// embed.php has a copy of this rule for link previews (its estimateBracket): change both together.
 function estimateBracket(commanders = state.commanders, cards = state.cards) {
   const gcNames = [];
   let extra = 0, mld = 0, tutors = 0;

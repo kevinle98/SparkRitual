@@ -47,9 +47,10 @@ async function scry(url) {
 }
 
 // Batched lookup by id or name; Scryfall accepts at most 75 identifiers per request.
-// Batches are spaced out (Scryfall asks for 50-100ms between requests), and a failed request is retried
-// once after a pause: a "too many requests" reply has no CORS headers, so it looks like a network error.
-const BATCH_GAP_MS = 100, RETRY_MS = 2000;
+// Batches are spaced out (Scryfall asks for 50-100ms between requests). A failed request is tried again
+// up to RETRIES times, waiting longer each time: a "too many requests" reply has no CORS headers, so it
+// looks like a network error.
+const BATCH_GAP_MS = 100, RETRY_MS = 1500, RETRIES = 3;
 const pause = ms => new Promise(r => setTimeout(r, ms));
 async function collection(identifiers) {
   const out = [];
@@ -62,8 +63,12 @@ async function collection(identifiers) {
     });
     let res;
     try {
-      res = await post().catch(async () => { await pause(RETRY_MS); return post(); });
-      if (res.status === 429) { await pause(RETRY_MS); res = await post(); }
+      for (let attempt = 0; ; attempt++) {
+        res = await post().catch(e => { if (attempt >= RETRIES) throw e; return null; });
+        if (res && res.status !== 429) break;
+        if (attempt >= RETRIES) break; // a last 429 falls through to the error below
+        await pause(RETRY_MS * (attempt + 1));
+      }
     } catch {
       // Browsers hide the real cause (offline, or a Scryfall outage reply without CORS headers).
       throw new Error("Couldn't reach Scryfall, the card database. Please try again in a few minutes.");

@@ -2,9 +2,8 @@
   --bg: #0c0a10; --panel: rgba(30, 27, 36, .46); --panel2: rgba(255, 255, 255, .09); --line: rgba(255, 255, 255, .13);
   --text: #f6f3f8; --muted: rgba(235, 232, 245, .66); --accent: #8f5bcc; --bad: #ff8a80; --ok: #4cd964;
   --floor: #0d0b11; --gc: #f1c453;
-  --overlay: rgba(255, 255, 255, .1); --overlay-line: rgba(255, 255, 255, .3); --hairline: rgba(255, 255, 255, .06);
+  --overlay: rgba(255, 255, 255, .1); --hairline: rgba(255, 255, 255, .06);
   --floor-glow: rgba(255, 255, 255, .05); --floor-glow-end: transparent; --floor-line: rgba(255, 255, 255, .1);
-  --ghost: rgba(255, 255, 255, .05); --ghost-line: rgba(255, 255, 255, .22);
   --text-shadow: 0 1px 4px rgba(0, 0, 0, .6); --pop-shadow: 0 16px 48px rgba(0, 0, 0, .5);
   --ctl-r: 10px; --ctl-line: transparent; --panel-r: 18px; --dialog-r: 22px; --menu-r: 14px;
   --glass: blur(28px) saturate(170%);
@@ -12,6 +11,10 @@
   --glass-pop: rgba(30, 27, 36, .78);    /* menus and dropdowns float over busy content */
   --glass-solid: #1c1922;                /* sticky bars that content scrolls under */
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 32px rgba(0, 0, 0, .22);
+  --fill: rgba(118, 118, 128, .24);       /* grey fill of pill and round buttons, and segmented tracks */
+  --fill-hover: rgba(118, 118, 128, .4);  /* ...and of those buttons when hovered */
+  --spring: cubic-bezier(.3, 1.6, .5, 1); /* a little overshoot: presses springing back */
+  --ease-out: cubic-bezier(.2, .7, .2, 1); /* things settling into place */
   --card-r: 4.5% / 3.2%;        /* corner radius of card images */
   --card-ar: 488 / 680;         /* Scryfall card aspect ratio */
   --pv-w: calc(52vh * 0.7176);  /* preview card width the builder's left column is sized around */
@@ -28,9 +31,13 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 /* Press feedback: buttons dip slightly while pressed and spring back on release (the scale property, so
    it adds to any transform a button already has). Rules that set their own transition add it back. */
-button { transition: scale .2s cubic-bezier(.3, 1.6, .5, 1); }
+button { transition: scale .2s var(--spring); }
 button:active:not(:disabled) { scale: .95; transition-duration: .06s; }
 @media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { scale: none; } }
+/* Grey borderless buttons (each sets its own shape): the preview's Flip and Change Printing pills, round
+   icon buttons, and the tray's arrow and test-hand buttons. */
+:root :is(.pv-actions button, .round-btn, .tray-toggle, .hand-actions button) { border: 0; background: var(--fill); }
+:root :is(.pv-actions button, .round-btn, .tray-toggle, .hand-actions button):hover:not(:disabled) { background: var(--fill-hover); }
 
 /* Buttons drawn as plain text or icons, without the default chrome. */
 .side-nav-item, .opts-btn, .nav, .card-menu button, .deck-table th button, .tile-art { border: 0; background: none; }
@@ -62,7 +69,7 @@ button:active:not(:disabled) { scale: .95; transition-duration: .06s; }
 .menu-btn[aria-expanded="true"] { background: var(--panel2); border-color: var(--line); }
 .menu-btn svg { width: 20px; height: 20px; }
 dialog.side-nav { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(300px, 85vw); height: 100%; max-height: none; max-width: none; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: 8px 0 32px rgba(0,0,0,.5); }
-dialog.side-nav[open] { display: flex; animation: side-nav-in .22s cubic-bezier(.2,.7,.2,1); }
+dialog.side-nav[open] { display: flex; animation: side-nav-in .22s var(--ease-out); }
 @keyframes side-nav-in { from { transform: translateX(-100%); } }
 /* Dismissed (dismissSideNav in app.js): it slides back out and its backdrop fades, then it closes. */
 dialog.side-nav.closing { animation: side-nav-out .2s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
@@ -97,11 +104,7 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 /* The bottom corners (pvActions in app.js): Flip on the left, Change Printing on the right, as pills. */
 .pv-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .pv-actions .print-btn { margin-left: auto; }
-.pv-actions button {
-  height: 32px; padding: 0 14px; font-size: 14px; line-height: 1; white-space: nowrap;
-  border: 0; border-radius: 999px; background: rgba(118, 118, 128, .24);
-}
-.pv-actions button:hover:not(:disabled) { background: rgba(118, 118, 128, .4); }
+.pv-actions button { height: 32px; padding: 0 14px; font-size: 14px; line-height: 1; white-space: nowrap; border-radius: 999px; }
 
 /* Card text block shared by every preview, including the new-deck dialog's. */
 .pv h2 { margin: 0 0 2px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -130,8 +133,8 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 /* ---------- Juice: small animations acknowledging deck edits (app.js, "Juice") ---------- */
 /* The card count rolls to its new number: in from below as it goes up, from above as it goes down. */
 .status .count { display: inline-block; font-variant-numeric: tabular-nums; }
-.count.roll-up { animation: count-in-up .28s cubic-bezier(.2, .7, .2, 1); }
-.count.roll-down { animation: count-in-down .28s cubic-bezier(.2, .7, .2, 1); }
+.count.roll-up { animation: count-in-up .28s var(--ease-out); }
+.count.roll-down { animation: count-in-down .28s var(--ease-out); }
 @keyframes count-in-up { from { transform: translateY(70%); opacity: 0; } }
 @keyframes count-in-down { from { transform: translateY(-70%); opacity: 0; } }
 /* The deck just became complete: a green glow rings out from the status pill as a shine sweeps across it. */
@@ -273,11 +276,52 @@ dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 
 #printDialog .cmd-grid { flex: 1; min-height: 0; align-content: start; }
 .pcap { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
-/* new deck */
-.new-body { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.new-body > div { overflow-y: auto; min-height: 0; min-width: 0; }
-.new-results { padding: 2px; }
-.new-preview { background: var(--panel2); border-radius: 8px; padding: 10px; }
+/* new deck: a header with a hint and a round close button; the name and the Commander / Partner choice
+   (a segmented pill like the tray's tabs); a pill search; the results beside a frosted preview; and the
+   footer's pills, Create deck in the accent colour. */
+dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
+.new-head { align-items: flex-start; gap: 16px; }
+.new-head h2 { font-size: 24px; }
+.new-sub { margin: 4px 0 0; color: var(--muted); font-size: 14.5px; }
+/* A round icon button (close), like the card preview's. */
+.round-btn { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: var(--text); }
+.round-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.new-fields { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pill-input, .search-pill { height: 42px; border-radius: 999px; background: rgba(118, 118, 128, .2); border: 1px solid rgba(255, 255, 255, .1); }
+.pill-input { flex: 1 1 260px; width: auto; padding: 0 18px; font-size: 15.5px; }
+.pill-input:focus, .search-pill:focus-within { border-color: var(--accent); outline: none; }
+.search-pill { display: flex; align-items: center; gap: 10px; padding: 0 16px; cursor: text; }
+.search-pill svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.search-pill input { flex: 1; height: 100%; padding: 0; border: 0; background: none; font-size: 15.5px; outline: none; }
+.search-pill input::placeholder, .pill-input::placeholder { color: var(--muted); opacity: 1; }
+/* Segmented pill: the choices sit in one grey track and the chosen one is a lighter pill. */
+.tabs.seg { flex: 0 1 auto; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.tabs.seg button {
+  height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 14.5px;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;
+  transition: background .2s, color .2s, box-shadow .2s, scale .2s var(--spring);
+}
+.tabs.seg button:hover { color: var(--text); }
+.tabs.seg button.active { background: rgba(255, 255, 255, .16); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+/* The search's results drop down under it (over the preview), in the same frosted pop-up as the
+   builder's search; the first row (.top) is what Enter picks. */
+.new-search { position: relative; z-index: 10; }
+.new-drop { left: 0; right: 0; top: calc(100% + 6px); max-height: min(50vh, 440px); padding: 6px; border-radius: 18px; }
+.new-results { display: flex; flex-direction: column; gap: 2px; }
+.new-results .row { padding: 8px 12px; border-radius: 12px; cursor: pointer; transition: background .15s; }
+.new-results .row:hover { background: rgba(255, 255, 255, .08); }
+.new-results .row.top { outline: 0; background: rgba(255, 255, 255, .05); }
+.new-results .row.sel { background: color-mix(in srgb, var(--accent) 24%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+.new-drop .msg:empty { display: none; }
+.new-drop .msg { margin: 6px 10px; }
+/* The chosen commander (or the one hovered in the results) fills the rest of the dialog. */
+.new-preview { flex: 1; min-height: 0; overflow-y: auto; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 18px; padding: 16px; }
+.new-preview .preview-empty { margin-top: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+.new-foot { padding-top: 2px; }
+.new-foot .foot-actions { gap: 8px; }
+.pill-select { height: 42px; padding: 0 34px 0 18px; border: 0; border-radius: 999px; background-color: rgba(118, 118, 128, .26); font-size: 15px; }
+.new-foot .pill-btn.primary { padding: 0 26px; }
+.new-foot .pill-btn.primary:disabled { box-shadow: none; }
 /* Text on the left with the Flip button (pv-actions) under it, the card on the right. */
 .new-preview .pv {
   display: grid; grid-template-columns: minmax(0, 1fr) 45%; grid-template-rows: minmax(0, 1fr) auto;
@@ -299,38 +343,72 @@ dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 
 /* login (/login) and welcome (/welcome) pages */
 body.login #builder, body.login .builder-only, body:not(.login) #login { display: none; }
 body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome { display: none; }
-/* Full-bleed artwork under a dark purple tint, shared by both pages, so the text stays readable on the art. */
+/* Pill buttons for calls to action (the welcome and login pages, the empty carousel): a frosted grey
+   pill, or the accent colour for the main one. */
+.pill-btn {
+  height: 42px; padding: 0 20px; gap: 10px; font-size: 15.5px; font-weight: 500; white-space: nowrap; text-shadow: none;
+  border: 0; border-radius: 999px; background: rgba(118, 118, 128, .26); color: var(--text);
+  transition: background .2s, box-shadow .2s, filter .2s, scale .2s var(--spring);
+}
+.pill-btn:hover:not(:disabled) { background: rgba(118, 118, 128, .42); }
+.pill-btn.primary { background: var(--accent); color: #fff; box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+.pill-btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* The welcome and login pages: the artwork full-bleed, softly blurred and darkened toward the edges,
+   under a frosted glass card like the rest of the site's panels. */
 .art-page {
-  --text: #eee6eef3; --muted: #c9bccf; --panel2: rgba(35, 30, 39, .75); --line: rgba(238, 230, 238, .3);
-  color-scheme: dark; color: var(--text);
   flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 48px 16px 0; box-sizing: border-box;
-  position: relative; isolation: isolate; background: #12061e;
+  position: relative; isolation: isolate; background: var(--bg);
 }
 /* The art sits on its own layer so it can be blurred without blurring the text. It overhangs the page
    (clipped by overflow: hidden) so the blur doesn't fade in at the edges. */
 .art-page::before {
-  content: ""; position: absolute; inset: -24px; z-index: -1; filter: blur(8px);
-  background: linear-gradient(rgba(30, 12, 48, .85), rgba(18, 6, 30, .95)), url("images/login-bg.jpg") center / cover no-repeat;
+  content: ""; position: absolute; inset: -24px; z-index: -1; filter: blur(3px) saturate(1.1);
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 42%, rgba(12, 10, 16, .3), rgba(12, 10, 16, .88)),
+    linear-gradient(rgba(28, 14, 44, .35), rgba(12, 10, 16, .55)),
+    url("images/login-bg.jpg") center / cover no-repeat;
 }
 /* The page itself can't scroll (it clips the blur), so the card shrinks and scrolls on very short screens
-   instead. margin: auto centres it in the space above the footer. */
-.art-card { width: min(400px, 100%); min-height: 0; overflow-y: auto; margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 32px 28px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+   instead. margin: auto centres it in the space above the footer. It rises in when the page opens. */
+.art-card {
+  width: min(420px, 100%); min-height: 0; overflow-y: auto; margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
+  padding: 36px 32px; border-radius: 28px; border: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(20, 17, 26, .55); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
+  box-shadow: var(--glass-edge), var(--pop-shadow);
+  animation: art-card-in .6s var(--ease-out) both;
+}
+@keyframes art-card-in { from { opacity: 0; translate: 0 18px; scale: .98; } }
 .art-logo { width: 56px; height: auto; margin-bottom: 4px; }
 .art-card h2 { margin: 0; font-size: 22px; }
 .art-card .msg { margin: 0 0 8px; }
 
-.welcome-card { width: min(520px, 100%); }
+.welcome-card { width: min(540px, 100%); padding: 40px 36px 28px; }
 /* Logo left of the name, centred on the letters: .brand-text trims the text box to cap height..baseline
    (same as the top bar), so flex centring lines the logo up with the letters, not the font's spare space. */
-.art-card .welcome-title { display: flex; align-items: center; justify-content: center; gap: .25em; margin-bottom: 12px; font-family: 'Lexend', system-ui, sans-serif; font-size: clamp(36px, 8vw, 52px); font-weight: 700; line-height: 1; color: var(--accent); }
+.art-card .welcome-title { display: flex; align-items: center; justify-content: center; gap: .25em; margin-bottom: 14px; font-family: 'Lexend', system-ui, sans-serif; font-size: clamp(36px, 8vw, 52px); font-weight: 700; line-height: 1; color: var(--accent); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); }
 .welcome-logo { height: 1.1em; width: auto; flex: none; }
-.welcome-card .msg { font-size: 17px; margin-bottom: 16px; }
-.welcome-actions { display: flex; gap: 12px; width: 100%; max-width: 380px; }
-.welcome-actions button { flex: 1; padding: 11px 14px; font-size: 16px; border-radius: 999px; text-shadow: none; backdrop-filter: blur(6px); }
-.welcome-actions .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.welcome-actions .primary:hover { filter: brightness(1.15); }
+.welcome-card .msg { font-size: 16.5px; line-height: 1.5; margin-bottom: 14px; color: var(--text); opacity: .85; }
+/* Three feature chips, rising in one after another just after the card. */
+.welcome-features { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
+.welcome-features li {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; border-radius: 999px; font-size: 13.5px;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .09); color: var(--text);
+  animation: art-card-in .5s var(--ease-out) both; animation-delay: calc(.25s + var(--i, 0) * 90ms);
+}
+.welcome-features svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: brightness(1.4); }
+.welcome-actions { display: flex; gap: 10px; width: 100%; max-width: 380px; }
+.welcome-actions .pill-btn { flex: 1; }
+.welcome-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+/* Narrow phones: the buttons stack (each full height, not sharing it), and the card hugs the screen more. */
+@media (max-width: 420px) {
+  .welcome-actions { flex-direction: column; }
+  .welcome-actions .pill-btn { flex: none; }
+  .welcome-card { padding: 32px 20px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .art-card, .welcome-features li { animation: none; } }
 .login-options { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 8px; }
-.login-options button { width: 100%; gap: 10px; padding: 11px 14px; font-size: 16px; border-radius: 999px; text-shadow: none; backdrop-filter: blur(6px); }
+.login-options .pill-btn { width: 100%; }
 /* provider marks are single-colour and take the text colour */
 .login-options svg, .link-row svg { flex: none; fill: currentColor; }
 .login-options svg { width: 20px; height: 20px; }
@@ -358,7 +436,7 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 
 
 /* z-index is not transitioned: restack() in app.js sets it each frame from the cards' real positions. */
-.slide { position: absolute; top: var(--card-top); left: 50%; width: var(--w); margin-left: calc(var(--w) / -2); cursor: pointer; will-change: transform; filter: brightness(.6); transition: transform .45s cubic-bezier(.2,.7,.2,1), filter .45s; user-select: none; -webkit-user-drag: none; }
+.slide { position: absolute; top: var(--card-top); left: 50%; width: var(--w); margin-left: calc(var(--w) / -2); cursor: pointer; will-change: transform; filter: brightness(.6); transition: transform .45s var(--ease-out), filter .45s; user-select: none; -webkit-user-drag: none; }
 .carousel.resizing .slide, .carousel.dragging .slide { transition: none; } /* app.js places them directly */
 .carousel.dragging, .carousel.dragging .slide { cursor: grabbing; }
 .slide.sel { filter: none; }
@@ -370,23 +448,34 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .slide .refl img { width: 100%; height: 100%; object-fit: cover; display: block; filter: brightness(.6) blur(2px); transform: scale(1.04); }
 .slide .refl::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--floor) 42%, color-mix(in srgb, var(--floor) 60%, transparent)); }
 
-/* Empty deck face: a dashed outline where the commander art would be. */
-.blank { background: var(--panel); border: 2px dashed var(--line); }
+/* Empty deck face: a faint pane of glass where the commander art would be. */
+.blank { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); }
 .refl .blank { width: 100%; height: 100%; }
 .refl .blank, .tile-art .blank { border-radius: inherit; }
-/* Empty-state "create a deck" card: the carousel's selected slot and the gallery's only tile. */
 
-.slide.placeholder .cover.blank, .tile-art.placeholder { display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 10%; line-height: 1.35; color: var(--muted); background: var(--overlay); border-color: var(--overlay-line); }
-.slide.placeholder .cover.blank { font-size: calc(var(--w) * .065); transition: border-color .2s, color .2s; }
-.slide.placeholder:hover .cover.blank, .slide.placeholder:focus-visible .cover.blank, .tile-art.placeholder:hover, .tile-art.placeholder:focus-visible { border-color: var(--accent); color: var(--text); }
+/* Empty-state "create a deck" card (the carousel's selected slot, the gallery's only tile): accent-tinted
+   glass with a plus and "New deck", lifting into a soft accent glow when hovered. */
+.slide.placeholder .cover.blank, .tile-art.placeholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%; text-align: center; padding: 0 10%; line-height: 1.35;
+  color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 32%, transparent), rgba(255, 255, 255, .03) 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  transition: border-color .25s, box-shadow .3s, scale .2s var(--spring);
+}
+.slide.placeholder .cover.blank { font-size: calc(var(--w) * .075); }
+.tile-art.placeholder { font-size: 15px; }
+.slide.placeholder:hover .cover.blank, .slide.placeholder:focus-visible .cover.blank, .tile-art.placeholder:hover, .tile-art.placeholder:focus-visible {
+  border-color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 48px color-mix(in srgb, var(--accent) 45%, transparent);
+}
 .slide.placeholder:focus-visible { outline: none; }
+.slide.placeholder:active .cover.blank { scale: .97; }
+.ph-label { font-weight: 600; letter-spacing: .01em; }
 
 /* Decorative empty decks beside the empty-state placeholder; not interactive. */
 .slide.ghost { pointer-events: none; cursor: default; }
-
-/* Side slides are dimmed by brightness(.6), so this lighter grey lands as a dark grey on screen. */
-.slide.ghost .blank { background: var(--ghost); border-color: var(--ghost-line); }
-.plus-icon { width: 28%; height: auto; stroke-width: 1.5; }
+/* Side slides are dimmed by brightness(.6), so these land as faint panes on screen. */
+.slide.ghost .blank { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); }
+.plus-icon { width: 26%; height: auto; stroke-width: 1.3; color: var(--text); }
 .deck-info { position: absolute; left: 0; right: 0; padding-left: calc(var(--w) * .16); top: calc(var(--card-top) + var(--h)); bottom: 0; z-index: 250; text-align: left; display: flex; align-items: center; pointer-events: none; text-shadow: var(--text-shadow); }
 .deck-info .info-text { display: flex; flex-direction: column; gap: calc(var(--w) * .013); min-width: 0; }
 .deck-info .title { font-weight: 700; font-size: calc(var(--w) * .09); margin-bottom: calc(var(--w) * .013); }
@@ -400,16 +489,22 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .opts-btn { flex-shrink: 0; font-size: 20px; line-height: 1; padding: .05em .3em; color: var(--muted); }
 .opts-btn:hover, .opts-btn[aria-expanded="true"] { color: var(--text); background: var(--overlay); }
 .deck-info .opts-btn { font-size: calc(var(--w) * .07); pointer-events: auto; text-shadow: inherit; }
+/* No decks yet (onboardHtml in app.js): a title, one line on what the app does, and the buttons. */
+.deck-info .onboard { display: flex; flex-direction: column; gap: calc(var(--w) * .02); max-width: min(calc(var(--w) * 2.2), 100% - 24px); }
+.deck-info .onboard .title { margin: 0; }
+.deck-info .lede { margin: 0; font-size: calc(var(--w) * .055); line-height: 1.45; color: var(--muted); }
+.onboard-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: calc(var(--w) * .03); pointer-events: auto; }
 .nav { position: absolute; top: calc(var(--card-top) + var(--h) / 2); transform: translateY(-50%); z-index: 300; width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 48px; line-height: 1; border-radius: 0; color: var(--muted); }
 .nav:hover:not(:disabled) { color: var(--text); }
+.nav[hidden] { display: none; } /* no decks to step through (the display: flex above would override hidden) */
 #prevBtn { left: 16px; } #nextBtn { right: 16px; }
 
 /* Gallery: an album-style grid of commander covers. */
 .gallery-view { flex: 1; align-self: flex-start; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 15vw, 220px), 1fr)); gap: 28px 20px; padding: 24px; }
-.tile-art { display: block; width: 100%; padding: 0; border-radius: var(--card-r); overflow: hidden; transition: transform .2s, box-shadow .2s, scale .2s cubic-bezier(.3, 1.6, .5, 1); }
+.tile-art { display: block; width: 100%; padding: 0; border-radius: var(--card-r); overflow: hidden; transition: transform .2s, box-shadow .2s, scale .2s var(--spring); }
 .tile-art:hover, .tile-art:focus-visible { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(0, 0, 0, .55); outline: none; }
-.tile-art.placeholder { aspect-ratio: var(--card-ar); border: 2px dashed var(--overlay-line); }
-.tile-art.placeholder:hover, .tile-art.placeholder:focus-visible { transform: none; box-shadow: none; }
+.tile-art.placeholder { aspect-ratio: var(--card-ar); }
+.tile-art.placeholder:hover, .tile-art.placeholder:focus-visible { transform: none; }
 .tile-row { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; }
 .tile-text { flex: 1; min-width: 0; }
 .tile-name, .tile-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -463,7 +558,7 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .bars { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 96px; }
 .bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .bar .track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; padding-top: 18px; }
-.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; transition: height .35s cubic-bezier(.2, .7, .2, 1); }
+.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; transition: height .35s var(--ease-out); }
 /* Opening the curve (renderCurve in app.js): the bars rise from nothing, left to right, 50ms apart
    (--i is the bar's mana value). A deck edit just moves them (above). */
 .bars.rising .fill { transition-duration: .5s; transition-delay: calc(var(--i, 0) * 50ms); }
@@ -485,7 +580,7 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
    over its middle), or just a drawn card (.held). Hidden cards can't be hovered or tapped. */
 @keyframes deal-in { from { opacity: 0; transform: translateX(60px); } }
 :is(.hand-cards, .token-cards) { position: relative; }
-.dealt { animation: deal-in .4s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * var(--step, 70ms)); }
+.dealt { animation: deal-in .4s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--step, 70ms)); }
 :is(.dealing > .dealt, .dealt.held) { animation-play-state: paused; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { @keyframes deal-in { from { opacity: 0; } } }
 :is(.hand-cards, .token-cards) > .spinner { position: absolute; inset: 0; padding: 0; pointer-events: none; }
@@ -558,11 +653,18 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .deck-info .meta { font-size: 14px; }
   .deck-info :is(.title-row .title, .meta) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
   .deck-info .opts-btn { font-size: 18px; }
+  .deck-info .onboard { gap: 6px; }
+  .deck-info .lede { font-size: 14px; }
+  .onboard-actions { margin-top: 6px; gap: 8px; }
+  .onboard-actions .pill-btn { height: 38px; padding: 0 16px; font-size: 14.5px; }
   .nav { font-size: 36px; width: 36px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
   .gallery-view { gap: 20px 14px; padding: 16px; }
+  /* New deck: the preview stacks (card, then text) and scrolls; the results still drop down over it. */
+  dialog.new-deck { padding: 18px 16px; gap: 12px; }
+  .new-sub { display: none; }
   .new-preview .pv { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "art" "text" "actions"; }
-  .new-preview img.art { max-height: 35vh; }
+  .new-preview img.art { max-height: 40vh; }
   .new-preview .pv-text { overflow: visible; }
   .topbar .wide-only { display: none; } /* beats .topbar label's display: flex */
   .phone-only { display: inline-flex; }
@@ -807,9 +909,9 @@ body.profile .opts-btn { display: none; }
    matches the pill's height; the hand's buttons are pills too. */
 :root .tray { --tray-gap: 8px; padding: 8px; border-radius: 26px; }
 :root .tray-body { padding: 0 10px; }
-:root .tray .tabs { position: relative; isolation: isolate; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(118, 118, 128, .24); }
+:root .tray .tabs { position: relative; isolation: isolate; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
 :root .tray .tabs button {
-  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s, scale .2s cubic-bezier(.3, 1.6, .5, 1);
+  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s, scale .2s var(--spring);
 }
 :root .tray .tabs button:is(:hover, .active) { color: var(--text); }
 /* The selected-tab pill: one element under the tabs that slides and resizes to the active one
@@ -823,15 +925,14 @@ body.profile .opts-btn { display: none; }
 :root .tray .tabs.has-pill::before { opacity: 1; }
 :root .tray .tabs.no-slide::before { transition: opacity .2s; }
 @media (prefers-reduced-motion: reduce) { :root .tray .tabs::before { transition: none; } }
-:root :is(.tray-toggle, .hand-actions button) { border: 0; border-radius: 999px; background: rgba(118, 118, 128, .24); }
-:root :is(.tray-toggle, .hand-actions button):hover:not(:disabled) { background: rgba(118, 118, 128, .4); }
+:root :is(.tray-toggle, .hand-actions button) { border-radius: 999px; }
 :root .tray-toggle { width: 36px; height: 36px; padding: 0; }
 :root .hand-actions button { padding: 0 14px; }
 @media (max-width: 700px) {
   :root .tray .tabs button { flex: 1; padding: 0 6px; }
 }
 :root .list-view { background: none; }
-:root :is(.pv .rules, .new-preview, .tabs button) { border-radius: 12px; }
+:root .pv .rules { border-radius: 12px; }
 /* The commander slots and the card count are pills like the search field, with extra side padding so
    the text clears the round ends; a slot's remove button is a circle nested in its right end. */
 :root :is(.status, .slot) { border-radius: 999px; padding-left: 16px; }

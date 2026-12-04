@@ -11,6 +11,18 @@
     <link rel="preconnect" href="https://svgs.scryfall.io">
 
     <title>SparkRitual - Commander Deck Builder</title>
+    <!-- Link previews (Discord, Slack, iMessage...). embed.php swaps this block for a shared deck's or a
+         public profile's own; everywhere else (and for private decks) it's this site-wide one. -->
+    <!-- og:start -->
+    <meta property="og:site_name" content="SparkRitual">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SparkRitual - Commander Deck Builder">
+    <meta property="og:description" content="Build Commander decks with card search that knows your color identity, see a bracket estimate before Rule Zero, and draw test hands to see how a deck opens.">
+    <meta name="description" content="Build Commander decks with card search that knows your color identity, see a bracket estimate before Rule Zero, and draw test hands to see how a deck opens.">
+    <meta name="theme-color" content="#8f5bcc">
+    <meta property="og:image" content="https://sparkritual.io/images/login-bg.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <!-- og:end -->
 
     <!-- Pages live at paths like /decks/abc, so assets must resolve from the app's root folder.
          If SparkRitual sits in a subfolder of the domain, change "/" to "/that-folder/". -->
@@ -139,10 +151,16 @@
       <div class="art-card welcome-card">
         <h2 class="welcome-title"><img class="welcome-logo" src="logo.svg?v=20261112a" alt=""><span class="brand-text">SparkRitual</span></h2>
         <p class="msg">Build Commander decks with card search that knows your color identity, see a bracket estimate before Rule Zero, and draw test hands to see how a deck opens.</p>
+        <ul class="welcome-features">
+          <li style="--i: 0"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Color identity search</li>
+          <li style="--i: 1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4-5"/></svg>Bracket estimates</li>
+          <li style="--i: 2"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="10" height="13" rx="2"/><path d="M9 4.5l9.5 2.3-3 12.2"/></svg>Test hands</li>
+        </ul>
         <div class="welcome-actions">
-          <button id="welcomeLogin">Log in</button>
-          <button id="welcomeStart" class="primary">Get started</button>
+          <button id="welcomeStart" class="pill-btn primary">Get started</button>
+          <button id="welcomeLogin" class="pill-btn">Log in</button>
         </div>
+        <p class="welcome-note">Free, with no account needed. Your decks stay in this browser until you sign in.</p>
       </div>
     </main>
 
@@ -152,8 +170,8 @@
         <h2>Sign in to SparkRitual</h2>
         <p class="msg">Save your decks online, share them, and open them on any device. Decks already in this browser stay available.</p>
         <div class="login-options">
-          <button data-provider="google"><svg aria-hidden="true"><use href="#ico-google"/></svg>Continue with Google</button>
-          <button data-provider="discord"><svg aria-hidden="true"><use href="#ico-discord"/></svg>Continue with Discord</button>
+          <button class="pill-btn" data-provider="google"><svg aria-hidden="true"><use href="#ico-google"/></svg>Continue with Google</button>
+          <button class="pill-btn" data-provider="discord"><svg aria-hidden="true"><use href="#ico-discord"/></svg>Continue with Discord</button>
         </div>
         <div id="loginMsg" class="msg"></div>
       </div>
@@ -375,34 +393,46 @@
       </div>
     </dialog>
 
-    <dialog id="newDialog" class="wide">
-      <div class="dialog-head">
-        <h2>New Deck</h2>
-        <button data-close>Cancel</button>
-      </div>
-      <input id="newName" type="text" placeholder="Deck name" maxlength="80">
-      <input id="newSearch" type="search" placeholder="Search for a commander">
-      <div class="new-body">
+    <!-- New deck: name it, pick the commander (and a partner or background when it allows one) from the
+         search on the left with a preview on the right, then create it. -->
+    <dialog id="newDialog" class="wide new-deck">
+      <div class="dialog-head new-head">
         <div>
-          <div id="newMsg" class="msg"></div>
-          <div id="newResults" class="new-results"></div>
+          <h2>New deck</h2>
+          <p class="new-sub">Choose a commander to start. Card search will stay inside its color identity.</p>
         </div>
-        <div id="newPreview" class="new-preview"></div>
+        <button class="round-btn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div class="dialog-foot">
-        <div class="tabs">
+      <div class="new-fields">
+        <input id="newName" class="pill-input" type="text" placeholder="Deck name (optional)" maxlength="80" aria-label="Deck name">
+        <div class="tabs seg" role="group" aria-label="Choose">
           <button id="tabCmd" class="active">Commander</button>
           <button id="tabPartner" hidden>Partner / Background (optional)</button>
         </div>
+      </div>
+      <!-- The search's results drop down under it while there's something to show, like the builder's. -->
+      <div class="new-search" id="newSearchBox">
+        <label class="search-pill">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input id="newSearch" type="search" placeholder="Search for a commander" aria-label="Search" autocomplete="off">
+        </label>
+        <div id="newDrop" class="drop new-drop">
+          <div id="newMsg" class="msg"></div>
+          <div id="newResults" class="new-results"></div>
+        </div>
+      </div>
+      <!-- The chosen commander (or the one hovered in the results). -->
+      <div id="newPreview" class="new-preview"></div>
+      <div class="dialog-foot new-foot">
         <div class="foot-actions">
-          <select id="newVis" aria-label="Deck visibility" title="Who can see this deck">
+          <select id="newVis" class="pill-select" aria-label="Deck visibility" title="Who can see this deck">
             <option value="public">Public</option>
             <option value="unlisted">Unlisted</option>
             <option value="private">Private</option>
           </select>
-          <button id="newImport">Import cards</button>
-          <button id="newCreate" disabled>Create Deck</button>
+          <button id="newImport" class="pill-btn">Import cards</button>
         </div>
+        <button id="newCreate" class="pill-btn primary" disabled>Create deck</button>
       </div>
     </dialog>
 

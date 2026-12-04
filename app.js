@@ -18,6 +18,12 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* unavailable or full */ } },
 };
+// sessionStorage (this tab only) behind the same guard: flags that have to survive a sign-in redirect.
+// take() reads a flag and clears it, so each is acted on once.
+const session = {
+  set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* unavailable */ } },
+  take(k) { try { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; } catch { return null; } },
+};
 
 // Carry over data saved under the old "deckbench." key prefix.
 try {
@@ -54,6 +60,10 @@ const bodyIs = cls => document.body.classList.contains(cls);
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`; // "1 deck", "3 decks"
+// Online accounts (cloud.js): signed in, or able to sign in (set up on this site, and nobody is).
+const signedIn = () => !!(Cloud.enabled && Cloud.user);
+const canSignIn = () => Cloud.enabled && !Cloud.user;
 
 /* ---------- Backdrop ---------- */
 
@@ -380,7 +390,17 @@ function celebrateComplete() {
   setTimeout(() => s.classList.remove('complete'), 1000);
 }
 
-let decks = {}; // id -> { id, name, commanders, cards, sort, updated }
+let decks = {}; // id -> { id, name, commanders, cards, sort, updated, owner? }
+
+// A deck saved to an account (it has an owner) is only listed or opened while that account is signed in.
+// Signing out deletes them from the browser, but a session can also just end (it expires, or its storage
+// is cleared) with no sign-out to react to; then they stay hidden instead, so the next person at this
+// browser doesn't see them, and reappear when their owner signs back in. Before the sign-in check has
+// run (cloudChecked), or if it can't run (offline: Cloud.enabled turns false), everything shows, so a
+// signed-in visit never starts on an empty page and an offline one isn't locked out of its own decks.
+let cloudChecked = false;
+const deckVisible = d => !d.owner || !cloudChecked || !Cloud.enabled || d.owner === Cloud.user?.id;
+const visibleDecks = () => Object.values(decks).filter(deckVisible);
 
 // Writes are coalesced: stringifying every deck on each edit is expensive.
 let saveTimer = 0;
@@ -500,7 +520,8 @@ function route() {
   if ((m = path.match(/^users\/([^/]+)$/))) return openProfile(decodeURIComponent(m[1]));
   if ((m = path.match(/^decks\/([^/]+)$/)) && m[1] !== 'personal') {
     const id = decodeURIComponent(m[1]);
-    if (!decks[id]) return openShared(id); // not in this browser: someone else's, or yours before it has synced
+    // Not in this browser (someone else's, or yours before it has synced), or another account's: read-only.
+    if (!decks[id] || !deckVisible(decks[id])) return openShared(id);
     leaveViewer();
     profileCache.clear();
     return openDeck(id);
@@ -617,12 +638,21 @@ function restack() {
 
 const EMPTY_GHOSTS = 8; // decorative empty decks per side when there are no decks
 const PLUS_ICON = '<svg class="plus-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 7v10M7 12h10"/></svg>';
+const NEW_DECK_FACE = `${PLUS_ICON}<span class="ph-label">New deck</span>`; // the "create a deck" card's face
+// No decks of your own yet: a short welcome under the empty carousel, with a New deck button and, when
+// signed out, a way to sign in and load decks saved online.
+const onboardHtml = () => `<div class="onboard">
+    <div class="title">Build your first deck</div>
+    <p class="lede">Pick a commander and card search stays inside its color identity. Check the bracket and draw test hands as you go.</p>
+    <div class="onboard-actions"><button class="pill-btn primary" data-new>New deck</button><button class="pill-btn" data-login${
+      canSignIn() ? '' : ' hidden'}>Log in to load your decks</button></div>
+  </div>`;
 const infoHtml = (title, rows) => `<div class="info-text"><div class="title-row">${title}</div>${rows.map(([l, v]) => `<div class="meta"><span class="lbl">${l}:</span> ${v}</div>`).join('')}</div>`;
 
 function renderHome() {
   // Keep the same deck selected even if a sync or edit re-sorted the list.
   const keepId = homeList[homeSel]?.id;
-  homeList = sortDecks(viewing ? [...(viewing.decks || [])] : Object.values(decks));
+  homeList = sortDecks(viewing ? [...(viewing.decks || [])] : visibleDecks());
   const kept = keepId ? homeList.findIndex(d => d.id === keepId) : -1;
   // Nothing selected yet (a fresh visit, or decks just arrived): the carousel starts on its middle deck,
   // the gallery and list on the first.
@@ -651,14 +681,15 @@ function renderHome() {
     carousel.innerHTML = ghosts.join('') + (viewing
       ? `<div class="slide sel" aria-hidden="true" style="z-index: 100; transform: ${slideTransform(0)}">`
       : `<div class="slide sel placeholder" role="button" tabindex="0" aria-label="Create a new deck" title="Create a new deck" style="z-index: 100; transform: ${slideTransform(0)}">`)
-      + `<div class="cover blank">${viewing ? '' : PLUS_ICON}</div>
+      + `<div class="cover blank">${viewing ? '' : NEW_DECK_FACE}</div>
       <div class="refl"><div class="blank"></div></div></div>`;
-    $('prevBtn').disabled = $('nextBtn').disabled = true;
+    $('prevBtn').hidden = $('nextBtn').hidden = true; // nothing to step through
     $('deckInfo').innerHTML = viewing
       ? (profileLoading() ? spinnerHtml('Loading decks...') : infoHtml(`<div class="title muted">${esc(profileEmptyText())}</div>`, []))
-      : infoHtml('<div class="title muted">No decks created.</div>', [['Commander', '--'], ['Bracket', '--'], ['Color Identity', '--']]);
+      : onboardHtml();
     return;
   }
+  $('prevBtn').hidden = $('nextBtn').hidden = false;
   const selected = createHomeSlide(homeSel);
   homeSlides.set(homeSel, selected);
   carousel.appendChild(selected);
@@ -942,7 +973,7 @@ function renderGallery() {
       </div>`;
     }).join('')
     : viewing ? (profileLoading() ? spinnerHtml('Loading decks...') : `<div class="msg">${esc(profileEmptyText())}</div>`)
-    : `<div class="tile"><button class="tile-art placeholder" data-new aria-label="Create a new deck" title="Create a new deck">${PLUS_ICON}</button></div>`;
+    : `<div class="tile"><button class="tile-art placeholder" data-new aria-label="Create a new deck" title="Create a new deck">${NEW_DECK_FACE}</button></div>`;
 }
 
 // Columns map onto the sort keys, so clicking a header sorts by it (again to reverse).
@@ -1012,6 +1043,7 @@ $('home').addEventListener('click', e => {
   const menuBtn = e.target.closest('[data-deck-menu]');
   if (menuBtn) { deckMenu.toggle(menuBtn); return; }
   if (e.target.closest('[data-new]')) { openNewDeck(); return; }
+  if (e.target.closest('[data-login]')) { go('login'); return; }
   const sortBtn = e.target.closest('[data-sort]');
   if (sortBtn) { const k = sortBtn.dataset.sort; setHomeSort(k, k === homeSort.key ? !homeSort.reversed : false); return; }
   const open = e.target.closest('#galleryView [data-open]');
@@ -1493,7 +1525,7 @@ async function renderTokens() {
       return `<div class="tk${deal ? dealtAttrs(i) : ''}" data-id="${card.id}" title="Made by ${esc(by)}"><img src="${esc(card.faces[0].small)}" alt="${esc(card.name)}"></div>`;
     }).join('');
     box.innerHTML = `<div class="curve-title"><span>${list.length
-      ? `${list.length} token${list.length === 1 ? '' : 's'} from this deck &middot; ${touchQuery.matches ? "tap" : "hover"} one for details`
+      ? `${plural(list.length, 'token')} from this deck &middot; ${touchQuery.matches ? "tap" : "hover"} one for details`
       : 'No cards in this deck make tokens.'}</span></div>
       <div class="token-cards${deal ? ' dealing' : ''}">${tiles}</div>`;
     fitTokens();
@@ -1829,7 +1861,7 @@ async function openPrintings(card) {
 function renderPrintings() {
   const q = $('printFilter').value.trim().toLowerCase();
   const rows = printList.filter(c => !q || `${c.set_name} ${c.set} ${c.collector} ${c.released.slice(0, 4)}`.toLowerCase().includes(q));
-  setMsg('printMsg', rows.length ? `${rows.length} printing${rows.length === 1 ? '' : 's'}` : 'No matching printings.');
+  setMsg('printMsg', rows.length ? plural(rows.length, 'printing') : 'No matching printings.');
   $('printGrid').innerHTML = rows.map(c => `<button class="cmd-card ${c.id === printTarget.id ? 'cur' : ''}" data-id="${c.id}">${cardImg(c, c.set_name)}
     <div class="pcap">${esc(c.set_name)}<br>${esc(c.set)} #${esc(c.collector)} &middot; ${c.prices.usd ? '$' + esc(c.prices.usd) : 'n/a'}</div></button>`).join('');
 }
@@ -1858,23 +1890,23 @@ $('printGrid').addEventListener('click', e => {
 
 /* ---------- Events ---------- */
 
-function hoverHandler(e) {
-  const row = e.target.closest('[data-id]');
-  if (!row) return;
-  const c = cache.get(row.dataset.id);
-  if (c && c !== preview.card) preview.show(c);
-}
-
-['deckList', 'searchResults', 'commanderSlots', 'hand', 'tokens'].forEach(id => {
-  $(id).addEventListener('mouseover', hoverHandler);
-  $(id).addEventListener('mouseleave', () => {
-    // Touch screens send a simulated mouseleave when the pop-up's arrows are tapped; the pop-up owns
-    // the preview while it's open, so don't reset it underneath.
-    if (bodyIs('pv-sheet')) return;
-    const back = selectedCard || state.commanders[0];
-    if (back && back !== preview.card) showDefaultPreview();
+// Hovering a card in a list (anything with data-id) shows it in a preview panel; leaving the list calls
+// onLeave to put the panel back. Used by the builder's lists and the new-deck dialog's results.
+function hoverPreview(list, pv, onLeave) {
+  list.addEventListener('mouseover', e => {
+    const row = e.target.closest('[data-id]');
+    const c = row && cache.get(row.dataset.id);
+    if (c && c !== pv.card) pv.show(c);
   });
-});
+  list.addEventListener('mouseleave', onLeave);
+}
+['deckList', 'searchResults', 'commanderSlots', 'hand', 'tokens'].forEach(id => hoverPreview($(id), preview, () => {
+  // Touch screens send a simulated mouseleave when the pop-up's arrows are tapped; the pop-up owns
+  // the preview while it's open, so don't reset it underneath.
+  if (bodyIs('pv-sheet')) return;
+  const back = selectedCard || state.commanders[0];
+  if (back && back !== preview.card) showDefaultPreview();
+}));
 
 $('preview').addEventListener('click', e => {
   if (e.target.closest('[data-print]')) openPrintings(preview.card);
@@ -2070,7 +2102,7 @@ $('settingsBtn').addEventListener('click', () => {
   $('setDesc').value = state.description;
   $('setBracketAuto').textContent = state.commanders.length ? `Auto (estimated: Bracket ${estimateBracket().level})` : 'Auto';
   $('setBracket').value = state.bracket || '';
-  $('shareBox').hidden = !(Cloud.enabled && Cloud.user);
+  $('shareBox').hidden = !signedIn();
   $('setVis').value = state.visibility;
   $('shareHidden').hidden = Cloud.profile?.decks_visible !== false;
   $('settingsDialog').showModal();
@@ -2199,14 +2231,18 @@ bindCopy('listCopy', 'listText', 'Copy');
 const newDlg = $('newDialog');
 const draft = { card: null, partner: null, target: 'cmd', token: 0, importText: '', imported: [] };
 
+const DRAFT_HINT = 'Search for a commander above to get started.';
+// Back to the chosen commander (or partner) after hovering others; the hint if none is chosen yet.
 function restoreDraftPreview() {
   const selected = (draft.target === 'partner' && draft.partner) || draft.card;
-  if (selected && selected !== draftPreview.card) draftPreview.show(selected);
+  if (!selected) { if (draftPreview.card) draftPreview.clear(DRAFT_HINT); }
+  else if (selected !== draftPreview.card) draftPreview.show(selected);
 }
 
 function updateDraftUi() {
   const canPartner = draft.card && pairQuery(draft.card) !== null;
   $('tabPartner').hidden = !canPartner;
+  $('tabCmd').parentElement.hidden = !canPartner; // a lone "Commander" choice isn't a choice: the pill shows once a partner is possible
   $('tabCmd').textContent = draft.card ? `Commander: ${draft.card.name}` : 'Commander';
   $('tabPartner').textContent = draft.partner ? `Partner: ${draft.partner.name}` : 'Partner / Background (optional)';
   $('tabCmd').classList.toggle('active', draft.target === 'cmd');
@@ -2221,7 +2257,8 @@ function setDraftTarget(t) {
   $('newSearch').value = '';
   updateDraftUi();
   restoreDraftPreview();
-  searchNewCommander();
+  // A partner or background comes from a short list, so it's offered at once; a commander is searched for.
+  if (t === 'partner') { $('newSearch').focus(); refreshNewDrop(); } else setNewDrop(false);
 }
 
 function openNewDeck() {
@@ -2229,12 +2266,23 @@ function openNewDeck() {
   $('newName').value = '';
   $('newSearch').value = '';
   $('newVis').value = 'public';
-  $('newVis').hidden = !(Cloud.enabled && Cloud.user); // visibility only means something for online decks
+  $('newVis').hidden = !signedIn(); // visibility only means something for online decks
   updateDraftUi();
-  draftPreview.clear('Hover over a commander to preview it.');
+  setNewDrop(false);
+  draftPreview.clear(DRAFT_HINT);
   newDlg.showModal();
-  searchNewCommander();
   $('newName').focus();
+}
+
+// The results dropdown under the search, like the builder's: open while there's text to search for (or,
+// for a partner or background, whenever the search has focus), closed by Escape, by picking a result or
+// by focus leaving the search. Enter picks the top result.
+const setNewDrop = open => $('newDrop').classList.toggle('open', open);
+const newDropWanted = () => !!$('newSearch').value.trim() || draft.target === 'partner';
+function refreshNewDrop() {
+  const want = newDropWanted();
+  setNewDrop(want);
+  if (want) searchNewCommander(); else { ++draft.token; draft.searched = null; $('newResults').innerHTML = ''; setMsg('newMsg', ''); }
 }
 
 async function searchNewCommander() {
@@ -2242,11 +2290,14 @@ async function searchNewCommander() {
   setMsg('newMsg', 'Searching...');
   const token = ++draft.token;
   try {
-    const list = (await searchCommanders(second || null, $('newSearch').value.trim())).slice(0, 80);
+    const text = $('newSearch').value.trim();
+    const list = (await searchCommanders(second || null, text)).slice(0, 80);
     if (token !== draft.token) return;
+    draft.searched = text; // what the results on show are for
     const picked = second ? draft.partner : draft.card;
     setMsg('newMsg', list.length ? '' : 'No legal matches found.');
-    $('newResults').innerHTML = list.map(c => `<div class="row${picked?.id === c.id ? ' sel' : ''}" data-id="${c.id}">
+    // The first result is marked (.top) as the one Enter picks.
+    $('newResults').innerHTML = list.map((c, i) => `<div class="row${i === 0 ? ' top' : ''}${picked?.id === c.id ? ' sel' : ''}" data-id="${c.id}">
       <span class="nm">${esc(c.name)}</span>
       <span class="cost">${identitySymbols(c.color_identity)}</span></div>`).join('');
   } catch (e) {
@@ -2255,36 +2306,47 @@ async function searchNewCommander() {
 }
 
 $('newBtn').addEventListener('click', openNewDeck);
-$('newSearch').addEventListener('input', debounce(searchNewCommander, 300));
+const onNewSearch = debounce(refreshNewDrop, 300);
+$('newSearch').addEventListener('input', () => {
+  if (!newDropWanted()) { onNewSearch.cancel(); return refreshNewDrop(); } // cleared: close at once
+  setNewDrop(true);
+  onNewSearch();
+});
+$('newSearch').addEventListener('focus', () => { if (newDropWanted()) refreshNewDrop(); });
+$('newSearch').addEventListener('keydown', async e => {
+  if (e.key === 'Escape' && $('newDrop').classList.contains('open')) { e.preventDefault(); return setNewDrop(false); } // not the dialog
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  onNewSearch.cancel();
+  if (draft.searched !== $('newSearch').value.trim()) await searchNewCommander(); // results not caught up yet
+  const top = $('newResults').querySelector('.row');
+  if (top) pickDraft(cache.get(top.dataset.id));
+});
+$('newSearchBox').addEventListener('focusout', e => { if (!$('newSearchBox').contains(e.relatedTarget)) setNewDrop(false); });
+$('newDrop').addEventListener('mousedown', e => e.preventDefault()); // keep focus in the search while clicking a result
 $('tabCmd').addEventListener('click', () => setDraftTarget('cmd'));
 $('tabPartner').addEventListener('click', () => setDraftTarget('partner'));
 
-$('newResults').addEventListener('mouseover', e => {
-  const row = e.target.closest('[data-id]');
-  const c = row && cache.get(row.dataset.id);
-  if (c && c !== draftPreview.card) draftPreview.show(c);
-});
-$('newResults').addEventListener('mouseout', e => {
-  const row = e.target.closest('[data-id]');
-  const nextRow = e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-id]');
-  if (row && (!nextRow || !$('newResults').contains(nextRow))) restoreDraftPreview();
-});
+hoverPreview($('newResults'), draftPreview, restoreDraftPreview);
 $('newResults').addEventListener('click', e => {
   const row = e.target.closest('[data-id]');
-  if (!row) return;
-  const c = cache.get(row.dataset.id);
-  if (draft.target === 'partner') {
-    // Clicking the chosen partner again clears it.
-    draft.partner = draft.partner?.id === c.id ? null : c;
-  } else {
+  if (row) pickDraft(cache.get(row.dataset.id));
+});
+// Picking a result: it becomes the commander (or partner; picking the chosen partner again clears it),
+// the dropdown closes and the search empties, and the preview below shows the pick.
+function pickDraft(c) {
+  if (!c) return;
+  if (draft.target === 'partner') draft.partner = draft.partner?.id === c.id ? null : c;
+  else {
     draft.card = c;
     if (draft.partner && !canPair(c, draft.partner)) draft.partner = null;
   }
-  const picked = draft.target === 'partner' ? draft.partner : draft.card;
-  document.querySelectorAll('#newResults .row').forEach(r => r.classList.toggle('sel', !!picked && r.dataset.id === picked.id));
+  onNewSearch.cancel();
+  $('newSearch').value = '';
+  setNewDrop(false);
   updateDraftUi();
   draftPreview.show(c);
-});
+}
 
 $('newCreate').addEventListener('click', () => {
   if (!draft.card) return;
@@ -2345,8 +2407,9 @@ const setSync = (text, bad) => { setMsg('syncState', text, bad); $('syncState').
 
 // Hamburger menu: Account Settings near the top, and Log in / Sign out swapping at the bottom.
 function updateAuthUi() {
-  $('accountBtn').hidden = !(Cloud.enabled && Cloud.user);
-  $('loginBtn').hidden = !Cloud.enabled || !!Cloud.user;
+  $('accountBtn').hidden = !signedIn();
+  $('loginBtn').hidden = !canSignIn();
+  document.querySelectorAll('#home [data-login]').forEach(b => { b.hidden = !canSignIn(); }); // the empty carousel's
   $('logoutBtn').hidden = !Cloud.user;
   updateCopyBtn();
 }
@@ -2400,33 +2463,61 @@ async function hydrate(row) {
 }
 
 // Last write wins per deck. askUpload is only true right after an actual sign-in.
+// Account decks are stored as card ids, so bringing them in means looking their cards up on Scryfall. That
+// is one batched lookup for all of them (each card once, however many decks share it), not one per deck:
+// back-to-back lookups got rate-limited, and the decks whose lookups failed were left out until a reload.
+// If the lookup still fails, the decks it was for wait, and the sync tries again shortly by itself.
+const SYNC_RETRY_MS = 5000, SYNC_RETRIES = 4;
+let syncRetries = 0, syncRetryTimer = 0;
 async function syncDown(askUpload) {
   const user = Cloud.user;
   if (!user) return;
+  clearTimeout(syncRetryTimer);
   setSync('Syncing...');
   try {
     const rows = await Cloud.listDecks();
+    // Account decks this browser doesn't have, or has an older copy of (never the one open for editing).
+    const incoming = rows.filter(row => {
+      const local = decks[row.id];
+      if (local && local.owner !== user.id) return false;
+      return !local || (local.updated < Date.parse(row.updated_at) - 1000 && state.id !== row.id);
+    });
+    const need = [...new Set(incoming.flatMap(r => [...r.commanders, ...Object.keys(r.cards)]))].filter(id => !cache.has(id));
+    let lookupFailed = false;
+    if (need.length) {
+      try { await collection(need.map(id => ({ id }))); } catch { lookupFailed = true; }
+    }
+    const cached = row => [...row.commanders, ...Object.keys(row.cards)].every(id => cache.has(id));
+    let waiting = 0;
+    for (const row of incoming) {
+      if (lookupFailed && !cached(row)) { waiting++; continue; } // its cards didn't load: next try
+      const d = { ...(await hydrate(row)), owner: user.id }; // its cards are cached now, so no more lookups
+      decks[row.id] = d;
+      lastPushed.set(row.id, rowSig(Cloud.toRow(d)));
+    }
+    // This browser's copy is newer: send it up.
     for (const row of rows) {
-      const local = decks[row.id], t = Date.parse(row.updated_at);
-      if (local && local.owner !== user.id) continue;
-      if (!local || (local.updated < t - 1000 && state.id !== row.id)) {
-        try {
-          const d = { ...(await hydrate(row)), owner: user.id };
-          decks[row.id] = d;
-          lastPushed.set(row.id, rowSig(Cloud.toRow(d)));
-        } catch { /* skip a deck that fails to load; the rest still sync */ }
-      } else if (local.updated > t + 1000) queueCloud(row.id);
+      const local = decks[row.id];
+      if (local && local.owner === user.id && local.updated > Date.parse(row.updated_at) + 1000) queueCloud(row.id);
     }
     const remote = new Set(rows.map(r => r.id));
     Object.values(decks).forEach(d => { if (d.owner === user.id && !remote.has(d.id)) queueCloud(d.id); });
     const guest = Object.values(decks).filter(d => !d.owner);
-    if (askUpload && guest.length && confirm(`Upload ${guest.length} deck${guest.length === 1 ? '' : 's'} saved in this browser to your account?`)) {
+    const n = guest.length;
+    if (askUpload && n && confirm(`Found ${plural(n, 'locally cached deck')}. Upload ${plural(n, 'deck')} saved in this browser to your SparkRitual account?`)) {
       guest.forEach(d => { d.owner = user.id; queueCloud(d.id); });
     }
     writeDecks();
     if (bodyIs('home')) renderHome();
-    if (bodyIs('shared') && sharedId && decks[sharedId]) route(); // your own deck, opened before it synced: switch to the editor
-    setSync('Synced');
+    if (bodyIs('shared') && sharedId && decks[sharedId] && deckVisible(decks[sharedId])) route(); // your own deck, opened before it synced: switch to the editor
+    if (waiting && syncRetries < SYNC_RETRIES) {
+      syncRetries++;
+      setSync(`${plural(waiting, 'deck')} still loading, retrying...`, true);
+      syncRetryTimer = setTimeout(() => syncDown(false), SYNC_RETRY_MS * syncRetries);
+    } else {
+      syncRetries = 0;
+      setSync(waiting ? `${plural(waiting, 'deck')} couldn't load from Scryfall. Reload to try again.` : 'Synced', !!waiting);
+    }
   } catch (e) { setSync('Sync failed: ' + e.message, true); }
 }
 
@@ -2600,13 +2691,10 @@ function dismissSideNav() {
   if (!sideNav.open || sideNav.classList.contains('closing')) return;
   if (reducedMotion.matches) return sideNav.close();
   sideNav.classList.add('closing');
-  let done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
+  const finish = once(() => {
     sideNav.classList.remove('closing');
     sideNav.close();
-  };
+  });
   sideNav.addEventListener('animationend', finish, { once: true });
   setTimeout(finish, SIDE_NAV_OUT_MS + 100);
 }
@@ -2641,9 +2729,13 @@ const loginMsg = (t, bad) => setMsg('loginMsg', t, bad);
 let loginNotice = null; // [text, bad] to show when the page next opens
 
 // A page's hidden attribute keeps it out of view even if a stale stylesheet is cached.
+// These pages (account, login, welcome, about, terms, privacy) aren't about a deck, so showing one clears
+// the backdrop and its tints back to their defaults, as if no deck were selected. The last commander's art
+// is still remembered for the next visit, and the decks pages set it again when they're shown.
 function setPage(id, on) {
   document.body.classList.toggle(id, on);
   $(id).hidden = !on;
+  if (on) setBackdrop([]);
   // The fine-print footer moves into the page being shown, so it scrolls with that page's content
   // and hides along with it.
   if (on && FOOTER_PAGES.includes(id)) { $(id).appendChild(siteFooter); siteFooter.hidden = false; }
@@ -2709,12 +2801,24 @@ $('logoutBtn').addEventListener('click', async () => {
 
 const oauthBtns = $('login').querySelectorAll('[data-provider]');
 const setOAuthBusy = on => oauthBtns.forEach(x => { x.disabled = on; });
+// The provider of a sign-in on its way to Google or Discord and back. The page reloads signed in, which
+// the sign-in library treats as already signed in rather than as a sign-in (no onAuth call), so this is
+// how the return knows to offer to upload the decks made in this browser while signed out, and which
+// provider to try once more if the sign-in didn't finish (SIGNIN_RETRY_KEY marks that retry).
+const SIGNIN_KEY = 'sparkritual-signin', SIGNIN_RETRY_KEY = 'sparkritual-signin-retry';
+async function startSignIn(provider) {
+  session.set(SIGNIN_KEY, provider);
+  await Cloud.signInOAuth(provider); // on success the browser leaves the page
+}
 oauthBtns.forEach(b => b.addEventListener('click', async () => {
   setOAuthBusy(true);
   loginMsg('Redirecting...');
-  // On success the browser leaves the page, so only the failure path needs to reset.
-  try { await Cloud.signInOAuth(b.dataset.provider); }
-  catch (e) { setOAuthBusy(false); loginMsg(e.message, true); }
+  session.set(SIGNIN_RETRY_KEY, null); // a fresh sign-in gets its own retry
+  try { await startSignIn(b.dataset.provider); }
+  catch (e) {
+    session.set(SIGNIN_KEY, null);
+    setOAuthBusy(false); loginMsg(e.message, true);
+  }
 }));
 
 /* Account settings page (#account, signed in only) */
@@ -2852,7 +2956,7 @@ $('authLinks').addEventListener('click', async e => {
     if (Object.keys(acctChanges()).length && !confirm('Linking leaves this page. Your unsaved changes will be lost. Continue?')) return;
     $('authLinks').querySelectorAll('button').forEach(x => { x.disabled = true; });
     linkMsg('Redirecting...');
-    try { sessionStorage.setItem(LINKING_KEY, link); } catch { /* only used for the success message */ }
+    session.set(LINKING_KEY, link); // only used for the success message
     try { await Cloud.linkOAuth(link); }
     catch (err) { linkMsg(err.message, true); renderLinks(); }
   } else if (unlink) {
@@ -2872,7 +2976,7 @@ window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
   setOAuthBusy(false);
   loginMsg('');
-  try { sessionStorage.removeItem(LINKING_KEY); } catch { /* ignore */ }
+  session.set(LINKING_KEY, null);
   if (bodyIs('account') && Cloud.user) { linkMsg(''); renderLinks(); }
 });
 
@@ -2882,12 +2986,25 @@ Cloud.onAuth(async user => {
   if (user) await syncDown(true); else signedOutCleanup();
 });
 Cloud.ready.then(async () => {
+  // Back from a sign-in started in this tab that didn't finish (the code couldn't become a session): try it
+  // once more, the way a second click on Log in would. The provider usually remembers you by now, so it
+  // goes straight through. The loading screen stays up meanwhile; a second failure is reported below.
+  const signInProvider = session.take(SIGNIN_KEY), retried = session.take(SIGNIN_RETRY_KEY) === '1';
+  if (Cloud.enabled && !Cloud.user && Cloud.signInReturn && signInProvider && !retried) {
+    session.set(SIGNIN_RETRY_KEY, '1');
+    try { await startSignIn(signInProvider); return; } catch { session.set(SIGNIN_KEY, null); /* report it below */ }
+  }
   updateAuthUi();
+  // Now it's known who (if anyone) is signed in: another account's decks go out of sight (deckVisible).
+  cloudChecked = true;
+  if (!Cloud.user) {
+    if (bodyIs('home')) renderHome();
+    else if (state.id && decks[state.id] && !deckVisible(decks[state.id])) route(); // another account's deck was open: reopen it read-only (or not found)
+  }
   if (!currentPath()) go('decks/personal', true); // the sign-in library has read the address; drop its leftovers (?code=, a bare #)
-  await syncDown(false);
+  await syncDown(!!signInProvider); // back from Google/Discord: offer to upload this browser's own decks
   finishBoot();
-  let linking = null;
-  try { linking = sessionStorage.getItem(LINKING_KEY); sessionStorage.removeItem(LINKING_KEY); } catch { /* ignore */ }
+  const linking = session.take(LINKING_KEY);
   if (!Cloud.enabled) return;
   // Report how a redirect to Google/Discord turned out.
   if (!Cloud.user) {

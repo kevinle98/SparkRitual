@@ -25,6 +25,11 @@ const Cloud = (() => {
     return msg;
   })();
 
+  // Back from Google/Discord with a one-time code, which the Supabase library trades for a session as it
+  // starts (and then removes from the address). Noted now so a trade that fails can be reported, not
+  // left looking like a plain signed-out visit.
+  api.signInReturn = new URLSearchParams(location.search).has('code');
+
   async function setUser(user) {
     api.user = user;
     api.profile = null;
@@ -48,7 +53,15 @@ const Cloud = (() => {
     document.head.appendChild(s);
   }).then(async () => {
     sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { flowType: 'pkce' } });
+    // initialize() is the start-up the library already began (it reads the session, trading a returned
+    // code first); awaiting it here also hands back that trade's error, which getSession() doesn't.
+    const { error: startError } = await sb.auth.initialize();
     const { data } = await sb.auth.getSession();
+    // The code didn't become a session: say why (the pending sign-in expired, or it began on another address
+    // such as www. or http://, which holds the key the trade needs).
+    if (api.signInReturn && !data.session && !api.authError) {
+      api.authError = (startError && startError.message) || "the sign-in couldn't be completed";
+    }
     await setUser(data.session ? data.session.user : null);
     sb.auth.onAuthStateChange((_event, session) => {
       const user = session ? session.user : null;
