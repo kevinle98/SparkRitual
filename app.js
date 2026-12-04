@@ -55,27 +55,25 @@ const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
-/* ---------- Theme ---------- */
+/* ---------- Backdrop ---------- */
 
-// "dark" (default), "light" or "commander", from data-theme on <html>.
-const themeNow = () => document.documentElement.dataset.theme || 'dark';
-
-// Commander theme backdrop: the art crop of the commander(s) on screen, blurred under a dark tint
-// (styling in .cmd-backdrop). Partners show side by side. The last art shown is remembered, so pages
-// without a commander (account, about) and the next visit open on it. Nothing loads while another
-// theme is on.
+// The backdrop: the art crop of the commander on screen, blurred under a dark tint (styling in
+// .cmd-backdrop). A deck with a partner or background shows only its first commander. The last art
+// shown is remembered, so pages without a commander (account, about) and the next visit open on it.
+// (`wanted` is a list of one url, or none.)
 const BACKDROP_KEY = 'sparkritual.backdrop';
 const safeUrl = u => /^https:\/\/[^"'\\\s()]+$/.test(u) ? u : '';
 const artCrop = c => safeUrl((c?.faces?.[0]?.image || '').replace('/normal/', '/art_crop/'));
 const backdrop = { wanted: [], shown: null, timer: 0, front: 0, tok: 0 };
-try { backdrop.wanted = (JSON.parse(store.get(BACKDROP_KEY)) || []).map(safeUrl).filter(Boolean); } catch { /* none saved */ }
+// (Saved before partners stopped showing, it may list two: keep the first.)
+try { backdrop.wanted = (JSON.parse(store.get(BACKDROP_KEY)) || []).map(safeUrl).filter(Boolean).slice(0, 1); } catch { /* none saved */ }
 
 function paintBackdrop() {
-  if (themeNow() !== 'commander') return;
   const urls = backdrop.wanted, key = urls.join(' ');
   if (key === backdrop.shown) return;
   backdrop.shown = key;
   const tok = ++backdrop.tok;
+  tintStage(urls[0], tok);
   const swap = () => {
     if (tok !== backdrop.tok) return; // a newer commander took over while this art loaded
     const layers = $('cmdBackdrop').children;
@@ -92,10 +90,67 @@ function paintBackdrop() {
   Promise.all(urls.map(u => new Promise(res => { const img = new Image(); img.onload = img.onerror = res; img.src = u; }))).then(swap);
 }
 
+// Colours taken from the commander art, set on <html> and animated in styles.css: --art-tint (a dark
+// version of its overall colour, for the carousel floor) and --art-wash (how strongly the backdrop is
+// darkened). With no art, or art whose pixels can't be read, both fall back to their CSS defaults.
+const tintCache = new Map(); // art url -> { tint, wash }, or null if unreadable
+function tintStage(url, tok) {
+  const set = c => {
+    if (tok !== backdrop.tok) return; // a newer commander took over
+    const s = document.documentElement.style;
+    for (const k of ['tint', 'wash']) {
+      if (c) s.setProperty('--art-' + k, c[k]); else s.removeProperty('--art-' + k);
+    }
+  };
+  if (!url) return set(null);
+  if (tintCache.has(url)) return set(tintCache.get(url));
+  const img = new Image();
+  img.crossOrigin = 'anonymous'; // Scryfall serves CORS headers, so the canvas stays readable
+  img.onload = () => { const c = artTint(img); tintCache.set(url, c); set(c); };
+  img.onerror = () => set(null);
+  img.src = url;
+}
+// Reads the art's colours from a 24x24 thumbnail.
+// tint: the whole art's average, weighted toward saturated pixels so it reads as the art's hue rather
+//   than mud, then darkened so light text over it stays readable.
+// wash: the opacity of the backdrop's dark wash at the top of the screen. Bright art gets a stronger
+//   wash, so every stage lands at about the same brightness (WASH_LUMA) and never glares against the
+//   dark floor; dark art keeps the minimum wash.
+const WASH_LUMA = .26, WASH_MIN = .33, WASH_MAX = .75;
+function artTint(img) {
+  const n = 24, cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, n, n);
+  let px;
+  try { px = ctx.getImageData(0, 0, n, n).data; } catch { return null; } // tainted canvas
+  let r = 0, g = 0, b = 0, w = 0, luma = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const wt = Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) + 16;
+    r += px[i] * wt; g += px[i + 1] * wt; b += px[i + 2] * wt; w += wt;
+    luma += (.299 * px[i] + .587 * px[i + 1] + .114 * px[i + 2]) / 255;
+  }
+  luma /= px.length / 4;
+  const wash = Math.max(WASH_MIN, Math.min(WASH_MAX, 1 - WASH_LUMA / Math.max(luma, .01)));
+  const pct = v => Math.round(v * 100) + '%';
+  const [h, s, l] = toHsl(r / w, g / w, b / w);
+  return {
+    tint: `hsl(${Math.round(h)} ${pct(Math.min(s, .5))} ${pct(Math.max(.1, Math.min(l * .6, .2)))})`,
+    wash: wash.toFixed(2),
+  };
+}
+// 0-255 RGB to [hue in degrees, saturation 0-1, lightness 0-1].
+function toHsl(r, g, b) {
+  [r, g, b] = [r / 255, g / 255, b / 255];
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (!d) return [0, 0, l];
+  return [60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4), d / (1 - Math.abs(2 * l - 1)), l];
+}
+
 // Called whenever the commander on screen may have changed. A short delay lets a fast carousel swipe
 // settle before any art loads. A deck without a commander shows the plain tinted backdrop.
 function setBackdrop(commanders) {
-  const urls = (commanders || []).map(artCrop).filter(Boolean).slice(0, 2);
+  const urls = (commanders || []).map(artCrop).filter(Boolean).slice(0, 1); // the first commander only
   backdrop.wanted = urls;
   if (urls.length) store.set(BACKDROP_KEY, JSON.stringify(urls));
   clearTimeout(backdrop.timer);
@@ -1111,18 +1166,57 @@ function dealHand() {
   const lib = Object.values(state.cards).flatMap(({ card, qty }) => Array(qty).fill(card));
   hand.library = shuffle(lib);
   hand.cards = hand.library.splice(0, 7);
-  renderHand();
+  renderHand(true);
 }
 
-function renderHand() {
-  const has = hand.cards.length > 0;
+// Dealing a row of cards (test hand, tokens): its cards (.dealt) swipe in from the right one after another,
+// left to right (styles.css), their animation held at its start (.dealing on the row) until their images
+// have loaded, so they never appear half-loaded. While it waits, the spinner shows in the middle of the
+// row: for at least minMs if given (a new hand's shuffle, so cached images don't just flash it), and
+// otherwise only if some image still has to load. It gives up waiting after DEAL_MAX_MS.
+const DEAL_MIN_MS = 400, DEAL_MAX_MS = 6000;
+const imagesLoaded = imgs => Promise.race([
+  Promise.all(imgs.map(img => img.complete ? null : new Promise(res => { img.onload = img.onerror = res; }))),
+  new Promise(res => setTimeout(res, DEAL_MAX_MS)),
+]);
+// The row's markup for n cards: its class and its cards' class/style, staggered so a long row (many
+// tokens) still lands within about DEAL_SPREAD_MS.
+const DEAL_STEP_MS = 70, DEAL_SPREAD_MS = 700;
+const dealStep = n => Math.min(DEAL_STEP_MS, DEAL_SPREAD_MS / Math.max(1, n - 1));
+const dealtAttrs = i => ` dealt" style="--i: ${i}`;
+function dealRow(row, label, minMs = 0) {
+  const imgs = [...row.querySelectorAll('img')];
+  row.style.setProperty('--step', `${dealStep(row.querySelectorAll('.dealt').length)}ms`);
+  if (minMs || imgs.some(img => !img.complete)) row.insertAdjacentHTML('beforeend', spinnerHtml(label));
+  Promise.all([imagesLoaded(imgs), new Promise(res => setTimeout(res, minMs))]).then(() => {
+    row.classList.remove('dealing');
+    row.querySelector('.spinner')?.remove();
+  });
+}
+
+// A new hand (reveal) is dealt with the shuffle spinner. A drawn card (drew) is the last one; it swipes in
+// on its own once its image is in (.held until then).
+function renderHand(reveal = false, drew = false) {
+  const has = hand.cards.length > 0, dealing = reveal && has;
   const info = has ? `${hand.library.length} cards in library` : '';
-  const cards = hand.cards.map(c => `<div class="hc" data-id="${c.id}"><img src="${esc(c.faces[0].small)}" alt="${esc(c.name)}"></div>`).join('');
-  $('handActions').innerHTML = `<span class="hand-info">${info}</span>
-    <button data-h="new">New Hand</button>
-    <button data-h="draw" ${has && hand.library.length ? '' : 'disabled'}>Draw Card</button>`;
-  $('hand').innerHTML = `<div class="hand-cards">${cards || '<div class="hand-empty">Draw a random 7-card hand from your deck.</div>'}</div>`;
+  const last = hand.cards.length - 1;
+  const cards = hand.cards.map((c, i) => {
+    const dealt = dealing ? dealtAttrs(i) : drew && i === last ? ' dealt held' : '';
+    return `<div class="hc${dealt}" data-id="${c.id}"><img src="${esc(c.faces[0].small)}" alt="${esc(c.name)}"></div>`;
+  }).join('');
+  // A title row above the cards, like the tokens tab: the library count, then the buttons. A new hand's
+  // row is built already waiting (.dealing), so no card shows for a moment first.
+  $('hand').innerHTML = `<div class="curve-title hand-actions"><span class="hand-info">${info}</span>
+      <button data-h="new">New Hand</button>
+      <button data-h="draw" ${has && hand.library.length ? '' : 'disabled'}>Draw Card</button></div>
+    <div class="hand-cards${dealing ? ' dealing' : ''}">${cards || '<div class="hand-empty">Draw a random 7-card hand from your deck.</div>'}</div>`;
   fitHand();
+  const row = $('hand').querySelector('.hand-cards');
+  if (dealing) dealRow(row, 'Shuffling...', DEAL_MIN_MS);
+  else if (drew && has) {
+    const card = row.querySelector('.hc.held');
+    imagesLoaded([card.querySelector('img')]).then(() => card.classList.remove('held'));
+  }
 }
 
 // A row of cards (test hand, tokens): cards keep their size, and once the row is full they overlap
@@ -1140,16 +1234,16 @@ function fitCardRow(box, n) {
 function fitHand() { fitCardRow(document.querySelector('#hand .hand-cards'), hand.cards.length); }
 function fitTokens() {
   const box = document.querySelector('#tokens .token-cards');
-  fitCardRow(box, box ? box.children.length : 0);
+  fitCardRow(box, box ? box.querySelectorAll('.tk').length : 0); // not the spinner while dealing
 }
 new ResizeObserver(fitHand).observe($('hand'));
 new ResizeObserver(fitTokens).observe($('tokens'));
 
-$('handActions').addEventListener('click', e => {
+$('hand').addEventListener('click', e => {
   const b = e.target.closest('[data-h]');
   if (!b) return;
   if (b.dataset.h === 'new') dealHand();
-  else if (hand.library.length) { hand.cards.push(hand.library.shift()); renderHand(); }
+  else if (hand.library.length) { hand.cards.push(hand.library.shift()); renderHand(false, true); }
 });
 
 /* ---------- Mana curve ---------- */
@@ -1159,11 +1253,9 @@ $('handActions').addEventListener('click', e => {
 // does the hiding, so a stylesheet cached from before a tab existed can't leave others showing.
 const TRAY_PANELS = ['curve', 'hand', 'tokens']; // each tab's panel has the tab's name as its id
 function setTray(tab, open) {
+  // The tray opens upward (its tabs sit at the bottom, and on phones it's fixed to the screen's bottom),
+  // its panel sliding open or shut (styles.css), so the tabs never move.
   const tray = $('tray');
-  // The tray opens upward (its tabs sit at the bottom). Where the whole page scrolls (phones), the page
-  // is scrolled by however much the tabs would move, so they stay put and the content appears above them.
-  const head = tray.querySelector('.tabs'); // the tabs, not .tray-head: on phones the hand's buttons sit above them
-  const headTop = head.getBoundingClientRect().top;
   tray.dataset.tab = tab;
   tray.classList.toggle('collapsed', !open);
   document.querySelectorAll('#tray .tabs button').forEach(b => {
@@ -1171,22 +1263,45 @@ function setTray(tab, open) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', String(on));
   });
+  placeTrayPill();
   for (const id of TRAY_PANELS) $(id).hidden = id !== tab;
-  $('handActions').hidden = !open || tab !== 'hand';
   const t = $('trayToggle');
   t.title = open ? 'Hide' : 'Show';
   t.setAttribute('aria-label', open ? 'Hide panel' : 'Show panel');
   t.setAttribute('aria-expanded', String(open));
-  const moved = head.getBoundingClientRect().top - headTop;
-  if (moved) scrollBy(0, moved); // a no-op where the page itself doesn't scroll (wide screens)
   fitHand();
+  renderCurve();
   renderTokens();
 }
+// The tray highlights the selected tab with one pill (.tabs::before) that slides between
+// tabs: this measures the active tab into --pill-x / --pill-w. Closed (no active tab), the pill fades
+// out; reopening, or a resize, puts it straight in place (.no-slide) instead of sliding from elsewhere.
+function placeTrayPill(instant = false) {
+  const tabs = $('tray').querySelector('.tabs'), on = tabs.querySelector('button.active');
+  const shown = tabs.classList.contains('has-pill');
+  tabs.classList.toggle('has-pill', !!on);
+  if (!on) return;
+  const snap = instant || !shown;
+  if (snap) tabs.classList.add('no-slide');
+  const t = tabs.getBoundingClientRect(), b = on.getBoundingClientRect();
+  tabs.style.setProperty('--pill-x', `${b.left - t.left - tabs.clientLeft}px`);
+  tabs.style.setProperty('--pill-w', `${b.width}px`);
+  if (snap) { void tabs.offsetWidth; tabs.classList.remove('no-slide'); } // apply the jump before sliding is back on
+}
+new ResizeObserver(() => placeTrayPill(true)).observe($('tray').querySelector('.tabs'));
 $('trayToggle').addEventListener('click', () => setTray($('tray').dataset.tab, $('tray').classList.contains('collapsed')));
 $('tray').addEventListener('click', e => {
   const b = e.target.closest('.tabs [data-tab]');
   if (b) setTray(b.dataset.tab, true);
 });
+
+// The curve's bar heights on show (mana value -> %), or null while its tab is shut. Opening the tab
+// grows the bars up from nothing one after another (.rising); while it's open, a deck edit moves each
+// bar from its old height to its new one. Both are CSS transitions on the bars' height (styles.css):
+// the bars are drawn at their old heights, then set to the new ones.
+let curveShown = null;
+const curveOpen = () => $('tray').dataset.tab === 'curve' && !$('tray').classList.contains('collapsed');
+const CURVE_RISE_MS = 900; // the rise's length, stagger included
 
 function renderCurve() {
   const bins = Array(8).fill(0);
@@ -1197,9 +1312,27 @@ function renderCurve() {
     sum += card.cmc * qty; n += qty;
   }
   const max = Math.max(1, ...bins);
-  const bars = bins.map((c, i) => `<div class="bar"><div class="track"><div class="fill" style="height:${c / max * 100}%"><span class="cnt">${c || ''}</span></div></div><span class="lbl">${i === 7 ? '7+' : i}</span></div>`).join('');
+  const open = curveOpen(), rising = open && !curveShown;
+  const from = open ? curveShown || {} : null; // old heights (none yet: from 0), or null to draw as is
+  const heights = {};
+  // The 0 bar only shows when the deck has 0-cost spells; 1 to 7+ always show, so the curve keeps its shape.
+  const bars = bins.map((c, i) => {
+    if (i === 0 && !c) return '';
+    heights[i] = c / max * 100;
+    const h = from ? from[i] ?? 0 : heights[i];
+    return `<div class="bar" style="--i: ${i}"><div class="track"><div class="fill" data-mv="${i}" style="height:${h}%"><span class="cnt">${c || ''}</span></div></div><span class="lbl">${i === 7 ? '7+' : i}</span></div>`;
+  }).join('');
   $('curve').innerHTML = `<div class="curve-title"><span>${n ? `Avg MV ${(sum / n).toFixed(2)} &middot; ${n} nonland` : 'No nonland cards'}</span></div>
-    <div class="bars">${bars}</div>`;
+    <div class="bars${rising ? ' rising' : ''}">${bars}</div>`;
+  curveShown = open ? heights : null;
+  if (!from) return;
+  const fills = $('curve').querySelectorAll('.fill');
+  void $('curve').offsetHeight; // lay out the old heights first, so the change below transitions
+  fills.forEach(f => { f.style.height = `${heights[f.dataset.mv]}%`; });
+  if (rising) {
+    const bars = $('curve').querySelector('.bars');
+    setTimeout(() => bars.classList.remove('rising'), CURVE_RISE_MS);
+  }
 }
 
 /* ---------- Tokens ---------- */
@@ -1210,13 +1343,18 @@ const tokenSources = new Map(); // card id -> token ids, for cards saved before 
 const tokensMissing = new Set(); // token ids Scryfall didn't return, so we don't keep asking
 const tokenMakers = new Map(); // shown token's id -> "Card A, Card B": the preview's "Made by" line
 let tokensTok = 0;
+// The tokens on show ("id id ..."), or null while the tab is shut: they're dealt in (dealRow) when the tab
+// opens or the set changes, not on every deck edit that leaves it the same.
+let tokensShown = null;
 const tokensOpen = () => $('tray').dataset.tab === 'tokens' && !$('tray').classList.contains('collapsed');
 
 async function renderTokens() {
-  if (!tokensOpen()) return;
+  if (!tokensOpen()) { tokensShown = null; return; }
   const tok = ++tokensTok; // a newer render (deck edited, tab reopened) supersedes this one
   const box = $('tokens');
-  const loading = () => { if (!box.querySelector('.spinner')) box.innerHTML = spinnerHtml('Finding tokens...'); };
+  // While token data loads: an empty title row and the spinner centred in the space below it, where the
+  // row of tokens (and its own image-loading spinner) will be, so the spinner doesn't jump between the two.
+  const loading = () => { if (!box.querySelector('.spinner')) box.innerHTML = `<div class="curve-title"></div>${spinnerHtml('Finding tokens...')}`; };
   const cards = allCards(state.commanders, state.cards);
   try {
     // Cards from before tokens were recorded (e.g. someone else's older shared deck): look them up.
@@ -1255,27 +1393,35 @@ async function renderTokens() {
     }
     const list = [...groups.values()].sort((a, b) => byName(a.card, b.card));
     tokenMakers.clear();
-    const tiles = list.map(({ card, from }) => {
+    const shown = list.map(g => g.card.id).join(' ');
+    const deal = list.length > 0 && shown !== tokensShown;
+    tokensShown = shown;
+    const tiles = list.map(({ card, from }, i) => {
       const by = [...from].sort(collator.compare).join(', ');
       tokenMakers.set(card.id, by);
-      return `<div class="tk" data-id="${card.id}" title="Made by ${esc(by)}"><img loading="lazy" src="${esc(card.faces[0].small)}" alt="${esc(card.name)}"></div>`;
+      return `<div class="tk${deal ? dealtAttrs(i) : ''}" data-id="${card.id}" title="Made by ${esc(by)}"><img src="${esc(card.faces[0].small)}" alt="${esc(card.name)}"></div>`;
     }).join('');
     box.innerHTML = `<div class="curve-title"><span>${list.length
       ? `${list.length} token${list.length === 1 ? '' : 's'} from this deck &middot; ${touchQuery.matches ? "tap" : "hover"} one for details`
       : 'No cards in this deck make tokens.'}</span></div>
-      <div class="token-cards">${tiles}</div>`;
+      <div class="token-cards${deal ? ' dealing' : ''}">${tiles}</div>`;
     fitTokens();
+    if (deal) dealRow(box.querySelector('.token-cards'), 'Finding tokens...');
   } catch (e) {
     if (tok === tokensTok) box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
   }
 }
 
-const VIEW_MODES = ['list', 'list2', 'grid-m', 'grid-l']; // grids are labelled Small and Large
+// The deck's view: the list (two columns when there's room, styles.css) or a grid of Small or Large cards.
+const VIEW_MODES = ['list', 'grid-m', 'grid-l'];
 let viewMode = store.get('sparkritual.view');
 if (viewMode === 'grid-s') viewMode = 'grid-m'; // the old Small grid was removed; its nearest size is today's Small
-// No saved choice yet: Small grid on phones (cards are easier to scan than tight rows there), Dual Column elsewhere.
-if (!VIEW_MODES.includes(viewMode)) viewMode = phoneQuery.matches ? 'grid-m' : 'list2';
+if (viewMode === 'list2') viewMode = 'list'; // Single and Dual Column became the one list
+// No saved choice yet: Small grid on phones (cards are easier to scan than tight rows there), the list elsewhere.
+if (!VIEW_MODES.includes(viewMode)) viewMode = phoneQuery.matches ? 'grid-m' : 'list';
 let viewStack = store.get('sparkritual.stack') === '1';
+// The grid's card size ("m" or "l"), kept while the list is shown so switching back to Grid restores it.
+let gridSize = viewMode.startsWith('grid') ? viewMode.slice(5) : store.get('sparkritual.gridSize') || 'm';
 
 // Shared by rows and tiles: legality + selection classes, and the hover action buttons.
 const itemClass = card => `${inIdentity(card) ? '' : ' illegal'}${selectedCard?.id === card.id ? ' sel' : ''}`;
@@ -1296,14 +1442,20 @@ function deckRow({ card, qty }) {
 
 /* ---------- Rendering: preview ---------- */
 
+// The phone preview's close and arrow buttons: thin line icons, drawn alike so the three match.
+const lineIcon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const PV_CLOSE = `<button class="pv-close" data-close-sheet aria-label="Close preview">${lineIcon('M6 6l12 12M18 6L6 18')}</button>`;
+const PV_NAV = `<button class="pv-nav prev" data-nav="-1" aria-label="Previous card">${lineIcon('M15 5l-7 7 7 7')}</button>`
+  + `<button class="pv-nav next" data-nav="1" aria-label="Next card">${lineIcon('M9 5l7 7-7 7')}</button>`;
+
 function previewHtml(card, face, { identity = false, change = false, close = false, madeBy = '' } = {}) {
   const f = card.faces[face] || card.faces[0];
   const rules = f.oracle_text.split('\n').map(p => `<p>${symbols(p)}</p>`).join('');
   const stats = f.power != null ? `${esc(f.power)}/${esc(f.toughness)}` : f.loyalty ? `Loyalty ${esc(f.loyalty)}` : '';
   return `<div class="pv">
-    ${close ? '<button class="pv-close" data-close-sheet aria-label="Close preview">&#10005;</button>' : ''}
+    ${close ? PV_CLOSE : ''}
     <div class="pv-art">
-      ${close ? '<button class="pv-nav prev" data-nav="-1" aria-label="Previous card">&#8249;</button><button class="pv-nav next" data-nav="1" aria-label="Next card">&#8250;</button>' : ''}
+      ${close ? PV_NAV : ''}
       ${f.image ? `<img class="art" src="${esc(f.image)}" alt="${esc(f.name)}">` : ''}
       ${card.faces.length > 1 ? '<button class="flip" data-flip>Flip card</button>' : ''}
       ${change ? '<button class="print-btn" data-print>Change Printing</button>' : ''}
@@ -1729,21 +1881,34 @@ function bindCopy(btnId, srcId, label) {
   });
 }
 
-$('viewBtn').addEventListener('click', () => {
-  document.querySelector(`input[name="viewMode"][value="${viewMode}"]`).checked = true;
+// View Options: Layout (List / Grid), then the grid's card size and stacking, disabled while the list
+// is shown. Every change applies at once and the dialog stays open.
+function syncViewDialog() {
+  const grid = viewMode.startsWith('grid');
+  document.querySelector(`input[name="viewLayout"][value="${grid ? 'grid' : 'list'}"]`).checked = true;
+  document.querySelector(`input[name="gridSize"][value="${gridSize}"]`).checked = true;
   $('viewStack').checked = viewStack;
+  $('gridOpts').disabled = !grid;
+}
+$('viewBtn').addEventListener('click', () => {
+  syncViewDialog();
   $('viewDialog').showModal();
 });
 $('viewDialog').addEventListener('change', e => {
-  if (e.target.id === 'viewStack') {
-    viewStack = e.target.checked;
+  const t = e.target;
+  if (t.id === 'viewStack') {
+    viewStack = t.checked;
     store.set('sparkritual.stack', viewStack ? '1' : '0');
-    return renderDeck();
+  } else if (t.name === 'gridSize') {
+    gridSize = t.value;
+    store.set('sparkritual.gridSize', gridSize);
+    viewMode = `grid-${gridSize}`;
+  } else if (t.name === 'viewLayout') {
+    viewMode = t.value === 'grid' ? `grid-${gridSize}` : 'list';
   }
-  viewMode = e.target.value;
   store.set('sparkritual.view', viewMode);
+  syncViewDialog();
   renderDeck();
-  $('viewDialog').close();
 });
 
 $('sortSelect').addEventListener('change', e => { state.sort = e.target.value; persist(); renderDeck(); });
@@ -2326,33 +2491,47 @@ $('menuBtn').addEventListener('click', () => {
   $('menuBtn').setAttribute('aria-expanded', 'true');
 });
 sideNav.addEventListener('close', () => $('menuBtn').setAttribute('aria-expanded', 'false'));
+// Dismissing the menu (backdrop, its close button, Escape) slides it out (.closing, styles.css) and
+// closes it once that ends. A fallback timer closes it if the animation doesn't run.
+const SIDE_NAV_OUT_MS = 200;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function dismissSideNav() {
+  if (!sideNav.open || sideNav.classList.contains('closing')) return;
+  if (reducedMotion.matches) return sideNav.close();
+  sideNav.classList.add('closing');
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    sideNav.classList.remove('closing');
+    sideNav.close();
+  };
+  sideNav.addEventListener('animationend', finish, { once: true });
+  setTimeout(finish, SIDE_NAV_OUT_MS + 100);
+}
+sideNav.addEventListener('cancel', e => { e.preventDefault(); dismissSideNav(); }); // Escape
 sideNav.addEventListener('click', e => {
   // The panel's content fills the dialog, so a click landing on the dialog itself is on the backdrop.
-  if (e.target === sideNav) return sideNav.close();
-  // Picking an item closes the panel first, so the dialog the item opens isn't stacked on top of it.
+  if (e.target === sideNav) return dismissSideNav();
+  // Its close button (data-close): slide out here rather than in the shared dialog handler.
+  if (e.target.closest('[data-close]')) { e.stopPropagation(); return dismissSideNav(); }
+  // Picking an item closes the panel at once, so the dialog the item opens isn't stacked on top of it
+  // (and the menu closing later can't pull focus away from that dialog).
   if (e.target.closest('.side-nav-item')) sideNav.close();
 }, true);
 
-// Settings > Theme. Dark is the default and is stored as nothing (index.html applies the stored choice
-// before first paint).
-for (const r of document.querySelectorAll('#themePicker input')) {
-  r.checked = r.value === themeNow();
-  r.addEventListener('change', () => {
-    if (r.value === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = r.value;
-    store.set('sparkritual.theme', r.value === 'dark' ? null : r.value);
-    paintBackdrop();
-  });
-}
+store.set('sparkritual.theme', null); // left over from when there was a theme setting
 paintBackdrop(); // the last commander's art, until a page shows its own
 
 // The deck column's search bar is "stuck" once the deck name above it has scrolled up past it (until
-// then the name sits right above the bar). This only happens on phones, where the page scrolls; the
-// Commander theme then frosts the bar. A capturing listener hears whichever element scrolls.
-// (Browsers fire scroll events at most once a frame, so measuring here directly is cheap.)
+// then the name sits right above the bar, its bottom margin apart). This only happens on phones, where
+// the page scrolls; the bar then frosts. A capturing listener hears whichever
+// element scrolls. (Browsers fire scroll events at most once a frame, so measuring here directly is cheap.)
 const deckHead = document.querySelector('.deck-head');
 document.addEventListener('scroll', () => {
   if (bodyIs('home')) return;
-  $('searchBar').classList.toggle('stuck', deckHead.getBoundingClientRect().bottom < $('searchBar').getBoundingClientRect().top);
+  const gap = $('searchBar').getBoundingClientRect().top - deckHead.getBoundingClientRect().bottom;
+  $('searchBar').classList.toggle('stuck', gap > parseFloat(getComputedStyle(deckHead).marginBottom) + 1);
 }, { capture: true, passive: true });
 
 /* Login page (/login): Google or Discord */

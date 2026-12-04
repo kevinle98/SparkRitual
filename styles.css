@@ -1,26 +1,21 @@
 :root {
-  --bg: #0f0c13; --panel: #17151b; --panel2: #231e27; --line: #4d4755;
-  --text: #eee6eef3; --muted: #aa9caf; --accent: #844aa5; --bad: #e19591; --ok: #3fb950;
-  --floor: #171618; --gc: #e0b43c;
-  --overlay: rgba(255, 255, 255, .08); --overlay-line: rgba(255, 255, 255, .28); --hairline: rgba(255, 255, 255, .05);
-  --floor-glow: rgba(255, 255, 255, .062); --floor-glow-end: rgba(255, 255, 255, .01); --floor-line: rgba(255, 255, 255, .082);
-  --ghost: #3d3a41; --ghost-line: #6a6570; --text-shadow: 0 1px 4px rgba(0, 0, 0, .6);
-  --pop-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+  --bg: #0c0a10; --panel: rgba(30, 27, 36, .46); --panel2: rgba(255, 255, 255, .09); --line: rgba(255, 255, 255, .13);
+  --text: #f6f3f8; --muted: rgba(235, 232, 245, .66); --accent: #8f5bcc; --bad: #ff8a80; --ok: #4cd964;
+  --floor: #0d0b11; --gc: #f1c453;
+  --overlay: rgba(255, 255, 255, .1); --overlay-line: rgba(255, 255, 255, .3); --hairline: rgba(255, 255, 255, .06);
+  --floor-glow: rgba(255, 255, 255, .05); --floor-glow-end: transparent; --floor-line: rgba(255, 255, 255, .1);
+  --ghost: rgba(255, 255, 255, .05); --ghost-line: rgba(255, 255, 255, .22);
+  --text-shadow: 0 1px 4px rgba(0, 0, 0, .6); --pop-shadow: 0 16px 48px rgba(0, 0, 0, .5);
+  --ctl-r: 10px; --ctl-line: transparent; --panel-r: 18px; --dialog-r: 22px; --menu-r: 14px;
+  --glass: blur(28px) saturate(170%);
+  --glass-bar: rgba(10, 8, 14, .72);     /* the top bar: the panels' frosted glass, much darker */
+  --glass-pop: rgba(30, 27, 36, .78);    /* menus and dropdowns float over busy content */
+  --glass-solid: #1c1922;                /* sticky bars that content scrolls under */
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 32px rgba(0, 0, 0, .22);
   --card-r: 4.5% / 3.2%;        /* corner radius of card images */
   --card-ar: 488 / 680;         /* Scryfall card aspect ratio */
   --pv-w: calc(52vh * 0.7176);  /* preview card width the builder's left column is sized around */
   color-scheme: dark;
-}
-
-/* Light theme: Settings > Dark mode unticked sets data-theme="light" on <html>. */
-:root[data-theme="light"] {
-  --bg: #f4f1f6; --panel: #ffffff; --panel2: #ece6f0; --line: #cdc4d4;
-  --text: #1f1a24; --muted: #6b6172; --accent: #844aa5; --bad: #b3261e; --ok: #1a7f37;
-  --floor: #e8e5eb; --gc: #9a6b00;
-  --overlay: rgba(0, 0, 0, .05); --overlay-line: rgba(0, 0, 0, .25); --hairline: rgba(0, 0, 0, .07);
-  --floor-glow: rgba(0, 0, 0, .04); --floor-glow-end: rgba(0, 0, 0, .01); --floor-line: rgba(0, 0, 0, .1);
-  --ghost: #f3f0f6; --ghost-line: #b8afc0; --text-shadow: none;
-  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -64,6 +59,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 dialog.side-nav { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(300px, 85vw); height: 100%; max-height: none; max-width: none; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: 8px 0 32px rgba(0,0,0,.5); }
 dialog.side-nav[open] { display: flex; animation: side-nav-in .22s cubic-bezier(.2,.7,.2,1); }
 @keyframes side-nav-in { from { transform: translateX(-100%); } }
+/* Dismissed (dismissSideNav in app.js): it slides back out and its backdrop fades, then it closes. */
+dialog.side-nav.closing { animation: side-nav-out .2s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forwards; }
+@keyframes side-nav-out { to { transform: translateX(-100%); } }
+@keyframes side-nav-backdrop-out { to { opacity: 0; } }
 .side-nav-inner { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
 .side-nav-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 10px 6px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .side-nav-brand { font-size: 20px; font-weight: 700; color: var(--accent); }
@@ -144,8 +144,9 @@ dialog.side-nav[open] { display: flex; animation: side-nav-in .22s cubic-bezier(
   .preview .print-btn { display: inline-flex; } /* "Change Printing" otherwise appears on hover only */
 }
 
-.view-list2 .items { columns: 2; column-gap: 12px; }
-.view-list2 .row { break-inside: avoid; }
+/* List: two columns when each can be at least 340px wide, otherwise one. */
+.view-list .items { columns: 340px 2; column-gap: 12px; }
+.view-list .row { break-inside: avoid; }
 .view-grid-m { --cw: 130px; } .view-grid-l { --cw: 190px; } /* labelled Small and Large in View Options */
 .view-grid-m .items, .view-grid-l .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cw), 1fr)); gap: 8px; padding-top: 6px; }
 .stacked .items { gap: 0 8px; padding-bottom: calc(var(--cw) * 1.4); }
@@ -167,21 +168,26 @@ dialog.side-nav[open] { display: flex; animation: side-nav-in .22s cubic-bezier(
 .deck-menu { padding: 3px; min-width: 110px; }
 .deck-menu button { font-size: 14px; padding: 5px 10px; border-radius: 4px; }
 
-/* view options */
-.view-h { margin: 8px 0 0; font-size: 15.6px; color: var(--muted); }
+/* view options: a Layout group, then the grid's options (dimmed and disabled while the list is shown) */
+.view-group { margin: 0; padding: 0; border: 0; min-width: 0; transition: opacity .2s; }
+.view-group + .view-group { margin-top: 10px; }
+.view-group:disabled { opacity: .45; }
+.view-group:disabled .view-opt { cursor: default; }
+.view-h { margin: 8px 0 2px; padding: 0; font-size: 15.6px; color: var(--muted); }
 .view-opt { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
 .view-opt input { width: auto; }
+.view-note { color: var(--muted); font-size: 13px; }
 
 /* Deck title block at the top of the deck panel: the name (your own: editable in place; someone else's:
    "Name by author") on the left, the sync status on the right. A long name wraps onto more lines; the
    editable one is a one-row <textarea> that app.js grows to fit (sizeDeckNameInput). */
 .deck-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; margin-bottom: 4px; }
-.deck-title, .deck-name-input { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 20px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.deck-title, .deck-name-input { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 24px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .deck-title { padding: 4px 0; }
-/* Your own deck: the name looks like plain text until hovered or focused. margin-left lines its text up
-   with the panel edge despite the box's padding and border. */
+/* Your own deck: the name looks like plain text until hovered or focused. Its box lines up with the
+   search bar and blocks below it. */
 .deck-name-input {
-  display: block; margin-left: -9px; padding: 3px 8px; min-width: 6ch; resize: none; overflow: hidden;
+  display: block; padding: 3px 8px; min-width: 6ch; resize: none; overflow: hidden;
   font-family: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: 6px;
 }
 .deck-name-input:hover { border-color: var(--line); }
@@ -189,7 +195,9 @@ dialog.side-nav[open] { display: flex; animation: side-nav-in .22s cubic-bezier(
 body:not(.shared) #deckTitle, body.shared #deckNameInput { display: none; }
 .owner-link { color: var(--accent); text-decoration: none; }
 .owner-link:hover, .owner-link:focus-visible { text-decoration: underline; }
-.sync { margin-left: auto; margin-top: 7px; flex: none; max-width: 45%; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The status is centred on the name's first line: it starts as far down as the name's text (the name
+   box's 3px padding + 1px border) and its line is as tall as the name's (24px x 1.25). */
+.sync { padding-top: 4px; line-height: 30px; margin-left: auto; flex: none; max-width: 45%; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* search: sticks to the top while the deck list scrolls (inside the panel on wide screens, the page on phones) */
 .searchbar { position: sticky; top: -12px; z-index: 5; margin: -12px -12px 10px; padding: 12px 12px 8px; background: var(--panel); }
@@ -208,7 +216,6 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog[open] { display: flex; flex-direction: column; gap: 8px; }
 dialog.wide { width: 94vw; max-width: 2000px; height: 80vh; }
 #viewDialog { width: min(320px, 94vw); }
-#appSettingsDialog { width: min(460px, 94vw); }
 #settingsDialog { width: min(520px, 94vw); }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; }
 .dialog-head h2 { margin: 0; font-size: 20px; }
@@ -244,16 +251,13 @@ dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 
 .new-preview dl { margin-top: 8px; }
 
 /* settings / account */
-.setting-row { display: flex; align-items: center; gap: 10px; padding: 8px 2px; cursor: pointer; }
-.setting-row input[type="checkbox"] { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 .share-row { display: flex; gap: 8px; }
 .share-row input { flex: 1; }
 #shareBox select { width: 100%; }
 /* login (/login) and welcome (/welcome) pages */
 body.login #builder, body.login .builder-only, body:not(.login) #login { display: none; }
 body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome { display: none; }
-/* Full-bleed artwork under a dark purple tint, shared by both pages. They keep the dark palette in both
-   themes so the text stays readable on the art. */
+/* Full-bleed artwork under a dark purple tint, shared by both pages, so the text stays readable on the art. */
 .art-page {
   --text: #eee6eef3; --muted: #c9bccf; --panel2: rgba(35, 30, 39, .75); --line: rgba(238, 230, 238, .3);
   color-scheme: dark; color: var(--text);
@@ -393,23 +397,35 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .deck-table .list-empty { padding: 24px 12px; color: var(--muted); text-align: center; white-space: normal; }
 
 /* bottom tray: mana curve, test hand and tokens. column-reverse puts the tabs (.tray-head) at the bottom so
-   the panel opens upward, above them; setTray() in app.js keeps the tabs still on screen as it does. */
-.tray { grid-column: 2; grid-row: 2; --th: clamp(170px, 27vh, 250px); display: flex; flex-direction: column-reverse; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-r, 8px); padding: 8px 12px 10px; }
-/* Which panel and whether the hand's buttons show is set by setTray() in app.js (the hidden attribute). */
-.tray.collapsed .tray-body { display: none; }
+   the panel opens upward, above them, and the tabs stay put. */
+.tray { grid-column: 2; grid-row: 2; --th: clamp(170px, 27vh, 250px); --tray-gap: 6px; display: flex; flex-direction: column-reverse; gap: var(--tray-gap); background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-r, 8px); padding: 8px 12px 10px; }
+/* Which panel shows is set by setTray() in app.js (the hidden attribute). */
+/* Opening and closing slide the panel's height; its contents keep their full height (--th), anchored
+   to the bottom, so they're revealed like a drawer rather than squashed. Closed, the panel also takes
+   back the gap above the tabs and is hidden once the slide ends, so nothing in it can be focused. */
+.tray-body { overflow: hidden; align-items: flex-end; transition: height .3s ease, margin .3s ease; }
+.tray-body > * { height: var(--th); }
+.tray.collapsed .tray-body { height: 0; margin-bottom: calc(-1 * var(--tray-gap)); visibility: hidden; transition: height .3s ease, margin .3s ease, visibility 0s .3s; }
+@media (prefers-reduced-motion: reduce) { .tray-body, .tray.collapsed .tray-body { transition: none; } }
 .tray-head { display: flex; align-items: center; gap: 12px; }
-.tray-head .hand-actions { margin-left: auto; }
-.tray-head .tabs button, .hand-actions button, .tray-toggle { height: 30px; padding: 0 10px; font-size: 14.3px; line-height: 1; }
-.tray:not([data-tab="hand"]) .tray-toggle, .tray.collapsed .tray-toggle { margin-left: auto; }
+.tray-head .tabs button, .tray-toggle { height: 30px; padding: 0 10px; font-size: 14.3px; line-height: 1; }
+/* Fits the 28px title row, without the title's bold uppercase lettering. */
+.hand-actions button { height: 28px; padding: 0 10px; font-size: 14.3px; line-height: 1; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.tray-toggle { margin-left: auto; }
 .tray.collapsed .tray-toggle { transform: rotate(180deg); }
 .tray-body { display: flex; height: var(--th); }
 .curve { display: flex; flex-direction: column; gap: 6px; flex: 1 1 0; min-width: 0; }
 .curve-title { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 28px; }
 .curve-title span { font-weight: 400; }
+.hand-actions .hand-info { margin-right: auto; } /* the count on the left, the buttons on the right */
 .bars { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 96px; }
 .bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .bar .track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; padding-top: 18px; }
-.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; transition: height .25s; }
+.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; transition: height .35s cubic-bezier(.2, .7, .2, 1); }
+/* Opening the curve (renderCurve in app.js): the bars rise from nothing, left to right, 50ms apart
+   (--i is the bar's mana value). A deck edit just moves them (above). */
+.bars.rising .fill { transition-duration: .5s; transition-delay: calc(var(--i, 0) * 50ms); }
+@media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
 .bar .cnt { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 14.4px; }
 .bar .lbl { font-size: 14.4px; color: var(--muted); }
 .hand { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -420,6 +436,18 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .hc + .hc { margin-left: var(--gap, 6px); }
 .hc img { height: var(--ch, clamp(120px, 20vh, 190px)); display: block; border-radius: 5% / 4.5%; }
 .hand-empty { color: var(--muted); align-self: center; }
+/* Dealing a row (the test hand and the tokens; dealRow in app.js): each dealt card swipes in from the
+   right, fading in as it slides over the card before it, left to right, --step apart (70ms, less for a
+   long row; --i is the card's place in the row). While images load the animation is held at its start
+   (paused, with backwards fill), so the card stays hidden: the whole row (.dealing, with the spinner
+   over its middle), or just a drawn card (.held). Hidden cards can't be hovered or tapped. */
+@keyframes deal-in { from { opacity: 0; transform: translateX(60px); } }
+:is(.hand-cards, .token-cards) { position: relative; }
+.dealt { animation: deal-in .4s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * var(--step, 70ms)); }
+:is(.dealing > .dealt, .dealt.held) { animation-play-state: paused; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { @keyframes deal-in { from { opacity: 0; } } }
+:is(.hand-cards, .token-cards) > .spinner { position: absolute; inset: 0; padding: 0; pointer-events: none; }
+.tokens > .spinner { flex: 1; padding: 0; } /* token data loading: centred below the (empty) title row */
 /* tokens: one row of token cards at full tray height, scrolling sideways when there are many */
 .tokens { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 /* Same row behaviour as the test hand: fitCardRow() in app.js sets --ch and --gap, so the tokens
@@ -468,17 +496,28 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
 /* Phones (700px and under): one-row top bars with a "..." menu, the card preview as a pop-up opened by
    tapping a card, one scrolling page, and a smaller landing carousel. */
 @media (max-width: 700px) {
-  /* Carousel: a card up to 65% of the width (shorter screens shrink it so card and details still fit),
-     with the card and the deck details under it (about 0.6 of a card tall) centred together;
-     centring the card alone left a tall empty band above it. */
+  /* Carousel: the floor (deck details) takes at most 30% of the height and the card fills the rest.
+     The card is sized from the screen height (less the ~60px top bar) so that its top margin (--top:
+     24px, plus room for the centre card drawn nearer and so larger) and the card make up 70%, capped
+     at 85% of the width; 1.532 is --top's 1.1 x the card's 1.393 height-to-width ratio. Where the
+     width cap holds it back, --card-top lowers the card to keep the floor at 30%. The stage is never
+     shorter than that layout needs, so the deck details always fit in the floor. */
   .carousel-wrap {
-    --w: max(140px, min(65vw, calc((100vh - 190px) / 2.55)));
-    --card-top: max(16px, (100% - var(--h) * 1.6) / 2);
+    --w: max(140px, min(85vw, calc((0.7 * (100svh - 60px) - 24px) / 1.532)));
+    --card-top: max(var(--top), 70% - var(--h));
   }
+  .carousel { min-height: calc((var(--top) + var(--h)) / .7); }
+  /* Deck details: fixed sizes rather than scaling with the (now large) card, centred in the floor, and
+     one line each (long names end in "...") so every deck's details take the same space. */
+  .deck-info { padding: 0 24px; }
+  .deck-info .info-text { gap: 2px; }
+  .deck-info .title-row { gap: 8px; margin-bottom: 4px; }
+  .deck-info .title { font-size: 20px; }
+  .deck-info .meta { font-size: 14px; }
+  .deck-info :is(.title-row .title, .meta) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .deck-info .opts-btn { font-size: 18px; }
   .nav { font-size: 36px; width: 36px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
-  /* Two list columns leave no room for card names on a phone (qty, cost and price fill each column). */
-  .view-list2 .items { columns: 1; }
   .gallery-view { gap: 20px 14px; padding: 16px; }
   .new-preview .pv { height: auto; flex-direction: column; }
   .new-preview .pv-art { flex: none; }
@@ -492,14 +531,20 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
      (Nested scroll areas trapped the swipe in the list.) */
   .layout .deck { max-height: none; overflow: visible; }
 
-  /* Bottom tray: the three tabs share the first row equally beside the open/close arrow; the test
-     hand's library count and New Hand / Draw Card get a row of their own just above them. */
-  .tray-head { flex-wrap: wrap; row-gap: 8px; gap: 8px; }
+  /* Bottom tray: the three tabs share the row equally beside the open/close arrow. Fixed to the bottom
+     of the screen (sticky positioning jittered on iOS as its toolbars slide during a scroll); the page
+     keeps room at its end so the closed tray never hides the last cards. Open, it covers the page's
+     bottom like a sheet. */
+  /* translateZ etc. give it its own compositing layer, so iOS moves the tray (and its frosted blur) with
+     the screen instead of repainting it each frame of a scroll, which lagged behind on fast scrolls. */
+  .tray {
+    position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 20;
+    transform: translateZ(0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  }
+  .layout { padding-bottom: 80px; }
+  .tray-head { gap: 8px; }
   .tray-head .tabs { flex: 1; flex-wrap: nowrap; gap: 6px; }
   .tray-head .tabs button { flex: 1; padding: 0 6px; }
-  .tray-head .tray-toggle { margin-left: 0; }
-  .tray-head .hand-actions { order: -1; flex-basis: 100%; margin-left: 0; } /* above the tabs, next to the hand */
-  .hand-actions .hand-info { margin-right: auto; }
 
 
   /* Landing list view: each deck is a compact card (name and options, commander, then colors,
@@ -529,28 +574,45 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .deck-table .c-color, .deck-table .c-bracket, .deck-table .c-cost { font-size: 13.5px; }
 
   #preview { display: none; }
-  body.pv-sheet { overflow: hidden; }
-  /* A centred pop-up of a fixed size: 95% of the screen width and 84% of its height (at most 720px), so
-     it doesn't jump around when the arrows step between cards with more or less text. Long rules text
-     scrolls inside the text area (.pv-text-inner) instead of growing the pop-up. */
+  /* The page behind the pop-up is held still by refusing drags on the pop-up and its backdrop (touch-action),
+     not by overflow: hidden on the page: a page that can't scroll makes phone browsers bring their
+     address bar back, resizing the screen. Only the rules text can be dragged, and its scrolling never
+     carries on into the page (overscroll-behavior). */
+  body.pv-sheet :is(#preview, .sheet-backdrop) { touch-action: none; overscroll-behavior: contain; }
+  body.pv-sheet #preview .pv-text-inner { touch-action: pan-y; overscroll-behavior: contain; }
+  /* A pop-up filling the screen, 12px in from every edge (and clear of notches and home bars), so it
+     doesn't jump around when the arrows step between cards with more or less text. Long rules text
+     scrolls inside the text area (.pv-text-inner) instead of growing the pop-up.
+     Its height is the screen's with the browser's address bar hidden (lvh), so it never resizes, and so
+     never lags behind, as the bar slides in and out. With the bar showing, its bottom runs off screen;
+     the extra bottom padding (the bar's height: lvh - svh) keeps its contents in view either way. */
   body.pv-sheet #preview {
-    display: flex; position: fixed; z-index: 950; left: 2.5%; right: 2.5%; top: 50%; transform: translateY(-50%);
-    height: min(84vh, 720px); height: min(84dvh, 720px); overflow: hidden; padding: 16px 16px 20px;
+    display: flex; position: fixed; z-index: 950;
+    top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right));
+    height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100lvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: none; /* not the 80vh cap phones put on other panels */
+    overflow: hidden; padding: 16px 16px 20px; padding-bottom: calc(20px + 100lvh - 100svh);
     border-radius: 14px; box-shadow: var(--pop-shadow);
   }
   body.pv-sheet #preview .pv { gap: 12px; }
-  body.pv-sheet #preview .pv-art { width: min(59%, 247px); }
-  /* ‹ › beside the card image: step to the previous / next card of the list it was tapped in. */
-  body.pv-sheet #preview .pv-nav {
-    display: inline-flex; position: absolute; top: 50%; z-index: 1; transform: translateY(-50%);
-    width: 40px; height: 40px; padding: 0 0 3px; border-radius: 50%; font-size: 28px; line-height: 1;
+  body.pv-sheet #preview .pv-art { width: min(62%, 300px); }
+  /* Close, and the arrows beside the card image (step to the previous / next card of the list it was
+     tapped in): matching quiet circles holding a thin line icon (lineIcon in app.js). */
+  body.pv-sheet #preview :is(.pv-nav, .pv-close) {
+    display: inline-flex; position: absolute; z-index: 1; width: 36px; height: 36px; padding: 0;
+    border: 0; border-radius: 50%; color: var(--text); background: color-mix(in srgb, var(--panel2) 70%, transparent);
   }
-  body.pv-sheet #preview .pv-nav.prev { left: -50px; }
-  body.pv-sheet #preview .pv-nav.next { right: -50px; }
+  body.pv-sheet #preview :is(.pv-nav, .pv-close) svg { width: 18px; height: 18px; }
+  body.pv-sheet #preview :is(.pv-nav, .pv-close):hover:not(:disabled) { background: var(--panel2); }
+  body.pv-sheet #preview .pv-nav { top: 50%; transform: translateY(-50%); }
+  body.pv-sheet #preview .pv-nav.prev { left: -46px; }
+  body.pv-sheet #preview .pv-nav.next { right: -46px; }
   body.pv-sheet #preview .pv-nav:disabled { opacity: .3; }
   body.pv-sheet #preview .pv-text { width: 100%; }
-  body.pv-sheet #preview .pv-close { display: inline-flex; position: absolute; top: 10px; right: 10px; z-index: 1; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 18px; }
-  .sheet-backdrop { position: fixed; inset: 0; z-index: 940; background: rgba(0, 0, 0, .6); }
+  body.pv-sheet #preview .pv-close { top: 10px; right: 10px; }
+  /* As tall as the screen with the address bar hidden, so no bare strip shows while it slides away. */
+  .sheet-backdrop { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 940; background: rgba(0, 0, 0, .6); }
 }
 
 /* loading indicator: the logo's three circles revolving around their centre (markup from spinnerHtml in app.js) */
@@ -618,109 +680,156 @@ body.profile .opts-btn { display: none; }
 .acct-session { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .acct-session .msg { margin: 0; }
 
-/* Settings > Theme: a segmented control (one radio per theme), in every theme. */
-.theme-row { justify-content: space-between; flex-wrap: wrap; cursor: default; }
-.segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); }
-.segmented label { position: relative; cursor: pointer; }
-.segmented input { position: absolute; opacity: 0; pointer-events: none; }
-.segmented span { display: block; padding: 5px 14px; border-radius: 7px; font-size: 14px; color: var(--muted); transition: background .2s, color .2s; }
-.segmented label:hover span { color: var(--text); }
-.segmented input:checked + span { background: var(--accent); color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
-.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.theme-note { margin: 0 2px 4px; font-size: 13px; }
-
-/* ---------- Commander theme ----------
+/* ---------- Frosted glass over the commander's art ----------
    The commander's art (art crop), blurred and darkened, sits behind the whole site (#cmdBackdrop, filled
-   by setBackdrop in app.js). Surfaces turn into translucent "frosted glass" over it, with larger rounded
-   corners and borderless controls, in the style of iOS. The welcome and login pages keep their own art. */
-.cmd-backdrop { display: none; }
-:root[data-theme="commander"] {
-  --bg: #0c0a10; --panel: rgba(30, 27, 36, .46); --panel2: rgba(255, 255, 255, .09); --line: rgba(255, 255, 255, .13);
-  --text: #f6f3f8; --muted: rgba(235, 232, 245, .66); --accent: #8f5bcc; --bad: #ff8a80; --ok: #4cd964;
-  --floor: #0d0b11; --gc: #f1c453;
-  --overlay: rgba(255, 255, 255, .1); --overlay-line: rgba(255, 255, 255, .3); --hairline: rgba(255, 255, 255, .06);
-  --floor-glow: rgba(255, 255, 255, .05); --floor-glow-end: transparent; --floor-line: rgba(255, 255, 255, .1);
-  --ghost: rgba(255, 255, 255, .05); --ghost-line: rgba(255, 255, 255, .22);
-  --text-shadow: 0 1px 4px rgba(0, 0, 0, .6); --pop-shadow: 0 16px 48px rgba(0, 0, 0, .5);
-  --ctl-r: 10px; --ctl-line: transparent; --panel-r: 18px; --dialog-r: 22px; --menu-r: 14px;
-  --glass: blur(28px) saturate(170%);
-  --glass-bar: rgba(22, 20, 27, .5);     /* top bar and sticky headers: a little denser than panels */
-  --glass-pop: rgba(30, 27, 36, .78);    /* menus and dropdowns float over busy content */
-  --glass-solid: #1c1922;                /* sticky bars that content scrolls under */
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 32px rgba(0, 0, 0, .22);
-  color-scheme: dark;
-}
-:root[data-theme="commander"] body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+   by setBackdrop in app.js). Surfaces are translucent "frosted glass" over it, with larger rounded
+   corners and borderless controls, in the style of iOS. The welcome and login pages keep their own art.
+   These rules layer over the general ones above; their ":root" prefix keeps them winning. */
+:root body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 
 /* The backdrop: a colour wash when there's no art yet, then two art layers that cross-fade. The layers
-   overhang the screen so the blur doesn't fade out at the edges. Partners split the screen in two. */
-:root[data-theme="commander"] .cmd-backdrop {
-  display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+   overhang the screen so the blur doesn't fade out at the edges. */
+:root .cmd-backdrop {
+  /* As tall as the screen with the browser's toolbars hidden (lvh), so no bare strip shows at the
+     bottom while a phone's toolbar slides away mid-scroll. */
+  display: block; position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; overflow: hidden; pointer-events: none;
   background: radial-gradient(ellipse at 15% 0%, #3a2352, transparent 60%), radial-gradient(ellipse at 90% 100%, #1b2540, transparent 55%), var(--bg);
 }
 .cmd-backdrop .bd-layer { position: absolute; inset: -80px; display: flex; opacity: 0; transition: opacity .9s ease; filter: blur(40px) saturate(1.5); }
 .cmd-backdrop .bd-layer.on { opacity: 1; }
 .cmd-backdrop .bd-layer > div { flex: 1; background: center 30% / cover no-repeat; }
-.cmd-backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(8, 6, 12, .38), rgba(8, 6, 12, .62)); }
+.cmd-backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(8 6 12 / var(--art-wash)), rgb(8 6 12 / min(var(--art-wash) + .24, .9))); }
 @media (prefers-reduced-motion: reduce) { .cmd-backdrop .bd-layer { transition: none; } }
 
 /* Frosted surfaces */
-:root[data-theme="commander"] .topbar { background: var(--glass-bar); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root[data-theme="commander"] :is(.panel, .tray) { box-shadow: var(--glass-edge); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root[data-theme="commander"] dialog { background: rgba(30, 27, 36, .62); box-shadow: var(--pop-shadow), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root[data-theme="commander"] dialog.side-nav { border-radius: 0 20px 20px 0; }
-:root[data-theme="commander"] dialog::backdrop { background: rgba(0, 0, 0, .35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-:root[data-theme="commander"] :is(.card-menu, .drop) { background: var(--glass-pop); border-color: var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root[data-theme="commander"] .card-menu button { border-radius: 8px; }
+:root .topbar { background: var(--glass-bar); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+:root :is(.panel, .tray) { box-shadow: var(--glass-edge); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+:root dialog { background: rgba(30, 27, 36, .62); box-shadow: var(--pop-shadow), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+:root dialog.side-nav { border-radius: 0 20px 20px 0; }
+:root dialog::backdrop { background: rgba(0, 0, 0, .35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+:root :is(.card-menu, .drop) { background: var(--glass-pop); border-color: var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+:root .card-menu button { border-radius: 8px; }
 /* Sticky bars over scrolling lists are solid, so nothing scrolling beneath them shows through. */
-:root[data-theme="commander"] .searchbar, :root[data-theme="commander"] .deck-table th { background: var(--glass-solid); border-bottom: 1px solid var(--line); }
+:root .searchbar { background: var(--glass-solid); border-bottom: 1px solid var(--line); }
+/* The list view's column headers: the same frosted glass as the panel they sit in, so at rest they look
+   like part of it and rows scrolling under them blur away; small uppercase labels like the builder's
+   section titles. The panel itself drops its blur (the art behind is blurred already): an element with a
+   backdrop filter confines the backdrop of everything inside it, which left the headers frosting only
+   the panel's dark fill, an opaque strip. */
+:root .list-view .deck-table-wrap { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* The whole header row (thead) is the one sticky, frosted element: frosting each cell separately blurred
+   each cell's edges on their own, so faint column seams showed. */
+:root .deck-table thead { position: sticky; top: 0; z-index: 1; background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+:root .deck-table th { position: static; background: none; border-bottom: 1px solid var(--line); }
+:root .deck-table th button { padding: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 /* The search field stands out from its bar: a lighter fill with a hairline edge. */
-:root[data-theme="commander"] .searchbar { --ctl-line: rgba(255, 255, 255, .16); }
-:root[data-theme="commander"] .searchbar input { background: rgba(118, 118, 128, .3); }
-:root[data-theme="commander"] .searchbar input::placeholder { color: var(--muted); opacity: 1; }
-:root[data-theme="commander"] .searchbar input:focus { border-color: var(--accent); outline: none; }
+:root .searchbar { --ctl-line: rgba(255, 255, 255, .16); }
+:root .searchbar input { background: rgba(118, 118, 128, .3); border-radius: 999px; padding-inline: 18px; }
+:root .searchbar input::placeholder { color: var(--muted); opacity: 1; }
+:root .searchbar input:focus { border-color: var(--accent); outline: none; }
 
 /* The deck column has no panel: its name, search, commanders and cards sit straight on the backdrop as
    one seamless page, with a text shadow for readability. The search bar stays clear throughout. */
-:root[data-theme="commander"] .panel.deck { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: var(--text-shadow); }
-:root[data-theme="commander"] .panel.deck .searchbar { background: transparent; border-bottom-color: transparent; }
-:root[data-theme="commander"] .panel.deck :is(input, button, .drop) { text-shadow: none; }
+:root .panel.deck { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: var(--text-shadow); }
+:root .panel.deck .searchbar { background: transparent; border-bottom-color: transparent; }
+/* With no panel to sit inside, the name rises into the panel's top padding so its capital letters line
+   up with the top of the card preview beside it (the box's padding, border and the font's space above
+   cap height put the letters ~12px below the box's top). */
+:root .panel.deck .deck-head { margin-top: -12px; }
+:root .panel.deck :is(input, button, .drop) { text-shadow: none; }
 /* Wider screens: the name and search bar stay put and only the part below them (.deck-scroll) scrolls,
    so nothing ever passes under the clear bar. The list fades out softly at its top and bottom edges. */
 @media (min-width: 701px) {
-  :root[data-theme="commander"] .panel.deck { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
-  :root[data-theme="commander"] .panel.deck .searchbar { position: relative; top: auto; margin-bottom: 0; }
-  :root[data-theme="commander"] .deck-scroll {
+  :root .panel.deck { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+  :root .panel.deck .searchbar { position: relative; top: auto; margin-bottom: 0; }
+  :root .deck-scroll {
     flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 10px 12px 12px;
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent);
   }
 }
 /* Phones scroll the whole page, so the bar stays sticky. Once the list scrolls under it (.stuck, set in
-   app.js) it frosts what passes beneath, but stays see-through. */
+   app.js) it frosts what passes beneath, but stays see-through. It spans the full screen width: past the
+   panel's padding (12px), its border (1px) and the page's padding (10px).
+   The frost is a layer behind the bar (::before), not the bar itself: an element with a backdrop
+   filter confines the backdrop of everything inside it, so the results dropdown would lose its blur. */
 @media (max-width: 700px) {
-  :root[data-theme="commander"] .panel.deck .searchbar { transition: background .2s; }
-  :root[data-theme="commander"] .panel.deck .searchbar.stuck { background: rgba(20, 18, 25, .25); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%); }
+  :root .panel.deck .searchbar { margin-inline: -23px; padding-inline: 23px; }
+  :root .panel.deck .searchbar .drop { left: 23px; right: 23px; } /* still lines up with the field */
+  :root .panel.deck .searchbar::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s;
+    background: rgba(20, 18, 25, .42); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+  }
+  :root .panel.deck .searchbar.stuck::before { opacity: 1; }
 }
-:root[data-theme="commander"] .list-view { background: none; }
-:root[data-theme="commander"] :is(.status, .slot, .pv .rules, .new-preview, .tabs button) { border-radius: 12px; }
-:root[data-theme="commander"] .row { border-radius: 8px; }
-:root[data-theme="commander"] .apply { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
-:root[data-theme="commander"] .segmented { background: rgba(118, 118, 128, .24); border-color: transparent; }
+/* Bottom tray: even 8px padding all round, corners concentric with the controls inside, and the tabs as
+   one segmented pill whose selected tab is a lighter pill (none while the tray is closed). The arrow
+   matches the pill's height; the hand's buttons are pills too. */
+:root .tray { --tray-gap: 8px; padding: 8px; border-radius: 26px; }
+:root .tray-body { padding: 0 10px; }
+:root .tray .tabs { position: relative; isolation: isolate; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(118, 118, 128, .24); }
+:root .tray .tabs button {
+  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s;
+}
+:root .tray .tabs button:is(:hover, .active) { color: var(--text); }
+/* The selected-tab pill: one element under the tabs that slides and resizes to the active one
+   (placed by placeTrayPill in app.js). */
+:root .tray .tabs::before {
+  content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 0; width: var(--pill-w, 0);
+  transform: translateX(var(--pill-x, 0)); border-radius: 999px; pointer-events: none; opacity: 0;
+  background: rgba(255, 255, 255, .16); box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+  transition: transform .35s cubic-bezier(.3, .7, .2, 1), width .35s cubic-bezier(.3, .7, .2, 1), opacity .2s;
+}
+:root .tray .tabs.has-pill::before { opacity: 1; }
+:root .tray .tabs.no-slide::before { transition: opacity .2s; }
+@media (prefers-reduced-motion: reduce) { :root .tray .tabs::before { transition: none; } }
+:root :is(.tray-toggle, .hand-actions button) { border: 0; border-radius: 999px; background: rgba(118, 118, 128, .24); }
+:root :is(.tray-toggle, .hand-actions button):hover:not(:disabled) { background: rgba(118, 118, 128, .4); }
+:root .tray-toggle { width: 36px; height: 36px; padding: 0; }
+:root .hand-actions button { padding: 0 14px; }
+@media (max-width: 700px) {
+  :root .tray .tabs button { flex: 1; padding: 0 6px; }
+}
+:root .list-view { background: none; }
+:root :is(.pv .rules, .new-preview, .tabs button) { border-radius: 12px; }
+/* The commander slots and the card count are pills like the search field, with extra side padding so
+   the text clears the round ends; a slot's remove button is a circle nested in its right end. */
+:root :is(.status, .slot) { border-radius: 999px; padding-left: 16px; }
+:root .status { padding-right: 16px; }
+:root .slot { padding-right: 6px; }
+:root .slot button { border-radius: 999px; padding-inline: 12px; }
+:root .slot .x-btn { border-radius: 50%; padding: 0; }
+:root body.shared .slot { padding-right: 16px; } /* no buttons in someone else's deck */
+:root .row { border-radius: 8px; }
+:root .apply { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
 
-/* The carousel shows the art above the floor line and a solid dark floor below it (--floor), so the
-   reflections stay opaque mirrors that fade into the floor, as in the other themes. */
-:root[data-theme="commander"] .home-page { background: none; }
-:root[data-theme="commander"] .carousel { background: linear-gradient(transparent calc(var(--card-top) + var(--h)), var(--floor) 0); }
+/* Colours from the commander art (set on <html> by tintStage in app.js; neutral without art), cross-
+   fading between decks. The carousel stage shows the blurred art backdrop above the floor line. The floor
+   below the line is a darker shade of --art-tint (--floor), so the reflections fade into it and the deck
+   info stays readable. */
+@property --art-tint { syntax: '<color>'; inherits: true; initial-value: hsl(260 6% 15%); }
+/* The backdrop's dark wash at the top of the screen; app.js raises it for bright art (see artTint). */
+@property --art-wash { syntax: '<number>'; inherits: true; initial-value: .33; }
+:root { transition: --art-tint .9s ease, --art-wash .9s ease; }
+@media (prefers-reduced-motion: reduce) { :root { transition: none; } }
+/* A small drop shadow lifts the logo and the deck name off the art. The name uses text-shadow so the
+   rename box's border and fill stay unshadowed. */
+:root .topbar h1 a { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
+:root :is(.deck-title, .deck-name-input) { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+:root .home-page { background: none; }
+:root .carousel {
+  --floor: color-mix(in srgb, var(--art-tint) 55%, #050407);
+  background: linear-gradient(transparent calc(var(--card-top) + var(--h)), var(--floor) 0);
+}
 
 /* Checkboxes become iOS-style switches. */
-:root[data-theme="commander"] :is(.setting-row, .view-opt) input[type="checkbox"] {
+:root .view-opt input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; padding: 0;
   border: 0; border-radius: 999px; background: rgba(120, 120, 128, .36); transition: background .2s; cursor: pointer;
 }
-:root[data-theme="commander"] :is(.setting-row, .view-opt) input[type="checkbox"]::after {
+:root .view-opt input[type="checkbox"]::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
   background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .3); transition: transform .2s;
 }
-:root[data-theme="commander"] :is(.setting-row, .view-opt) input[type="checkbox"]:checked { background: var(--ok); }
-:root[data-theme="commander"] :is(.setting-row, .view-opt) input[type="checkbox"]:checked::after { transform: translateX(16px); }
-:root[data-theme="commander"] :is(.setting-row, .view-opt) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root .view-opt input[type="checkbox"]:checked { background: var(--ok); }
+:root .view-opt input[type="checkbox"]:checked::after { transform: translateX(16px); }
+:root .view-opt input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
