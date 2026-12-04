@@ -2,17 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <!-- interactive-widget: an on-screen keyboard (Android Chrome) shrinks the page to the space above it,
-         so fixed parts (the bottom tray, the Commander backdrop) stay lined up with what's visible
-         instead of leaving a bare strip above the keyboard as the page scrolls. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <link rel="preconnect" href="https://api.scryfall.com" crossorigin>
     <link rel="preconnect" href="https://cards.scryfall.io">
     <link rel="preconnect" href="https://svgs.scryfall.io">
 
     <title>SparkRitual - Commander Deck Builder</title>
-    <!-- Link previews (Discord, Slack, iMessage...). embed.php swaps this block for a shared deck's or a
-         public profile's own; everywhere else (and for private decks) it's this site-wide one. -->
     <!-- og:start -->
     <meta property="og:site_name" content="SparkRitual">
     <meta property="og:type" content="website">
@@ -20,27 +15,22 @@
     <meta property="og:description" content="Build Commander decks with card search that knows your color identity, see a bracket estimate before Rule Zero, and draw test hands to see how a deck opens.">
     <meta name="description" content="Build Commander decks with card search that knows your color identity, see a bracket estimate before Rule Zero, and draw test hands to see how a deck opens.">
     <meta name="theme-color" content="#8f5bcc">
-    <meta property="og:image" content="https://sparkritual.io/images/login-bg.jpg">
+    <meta property="og:image" content="https://www.sparkritual.io/images/login-bg.jpg">
     <meta name="twitter:card" content="summary_large_image">
     <!-- og:end -->
 
-    <!-- Pages live at paths like /decks/abc, so assets must resolve from the app's root folder.
-         If SparkRitual sits in a subfolder of the domain, change "/" to "/that-folder/". -->
     <script>if (location.protocol !== 'file:') document.write('<base href="/">');</script>
     <link rel="icon" type="image/svg+xml" href="logo.svg?v=20261112a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@100..900&family=Lexend:wght@100..900&display=swap">
-    <link rel="stylesheet" href="styles.css?v=20261203zi">
+    <link rel="stylesheet" href="styles.css?v=20261204x">
   </head>
 
   <body class="home">
-    <!-- The current commander's art, blurred and tinted, behind every page. Two layers
-         so a new commander's art can fade in over the old one (backdrop code in app.js). -->
     <div id="cmdBackdrop" class="cmd-backdrop" aria-hidden="true"><div class="bd-layer"></div><div class="bd-layer"></div></div>
-    <!-- Loading screen: visible from the first paint; app.js hides it once the landing page is ready. -->
     <div id="loading" class="loading" role="status">
-      <svg viewBox="-232 -232 464 464" aria-hidden="true"><circle cx="0" cy="-136" r="94" fill="#AE76D4"/><circle cx="-117.8" cy="68" r="94" fill="#906DBD"/><circle cx="117.8" cy="68" r="94" fill="#62488F"/></svg>
+      <svg viewBox="-232 -232 464 464" aria-hidden="true"><g><circle cx="0" cy="-136" r="94" fill="#AE76D4"/><circle cx="-117.8" cy="68" r="94" fill="#906DBD"/><circle cx="117.8" cy="68" r="94" fill="#62488F"/></g></svg>
       <div class="loading-text">Untapping lands...</div>
     </div>
     <svg hidden><symbol id="ico-google" viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></symbol><symbol id="ico-discord" viewBox="0 0 24 24"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol></svg>
@@ -61,7 +51,6 @@
       <button id="viewBtn" class="builder-only wide-only">View Options</button>
       <button id="settingsBtn" class="builder-only wide-only">Deck Settings</button>
       <button id="listBtn" class="builder-only wide-only">Import / Export</button>
-      <!-- Phones: Sort, View Options, Deck Settings and Import / Export move into this menu (see app.js). -->
       <button id="builderMore" class="builder-only phone-only more-btn" title="Deck options" aria-label="Deck options" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
       <button id="copyBtn" class="shared-only">Copy to my decks</button>
       <label class="home-only wide-only">View
@@ -76,14 +65,13 @@
           <option value="commander">Commander Name</option>
           <option value="name">Deck Name</option>
           <option value="created">Creation Date</option>
-          <option value="recent" selected>Recently Added</option>
+          <option value="recent" selected>Recently Updated</option>
           <option value="color">Color Identity</option>
           <option value="bracket">Bracket Level</option>
           <option value="cost">Cost</option>
         </select>
       </label>
       <button id="homeSortDir" class="home-only wide-only" title="Reverse sort order" aria-label="Reverse sort order"></button>
-      <!-- Phones: View, Sort and sort order move into this menu (see app.js). -->
       <button id="homeMore" class="home-only phone-only more-btn" title="View and sort options" aria-label="View and sort options" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
     </header>
 
@@ -177,7 +165,6 @@
       </div>
     </main>
 
-    <!-- Document pages (/about, /terms, /privacy): plain text pages; the site footer adds the fine print. -->
     <main class="legal-page" id="about" hidden>
       <article class="legal-doc about-doc">
         <h2>About SparkRitual</h2>
@@ -242,7 +229,7 @@
         <p>Like any website, these services receive your IP address and basic browser information when your browser contacts them, under their own privacy policies.</p>
 
         <h3>Your choices</h3>
-        <p>You can change your display name and deck visibility in Account Settings, delete decks at any time, and sign out to stop syncing. To have your account and all its data deleted, contact us at <!-- TODO: add a real contact address --><a href="mailto:privacy@sparkritual.io">privacy@sparkritual.io</a>.</p>
+        <p>You can change your display name and deck visibility in Account Settings, delete decks at any time, and sign out to stop syncing. To have your account and all its data deleted, contact us at <a href="mailto:privacy@sparkritual.io">privacy@sparkritual.io</a>.</p>
 
         <h3>Children</h3>
         <p>SparkRitual isn't directed at children under 13, and we don't knowingly collect their information.</p>
@@ -252,7 +239,6 @@
       </article>
     </main>
 
-    <!-- Fine-print footer. app.js moves it into whichever page is showing (login, account, about, terms, privacy). -->
     <footer id="siteFooter" class="site-footer" hidden>
       <nav class="footer-links"><a data-route="terms">Terms of Service</a><span aria-hidden="true">·</span><a data-route="privacy">Privacy Policy</a></nav>
       <p>SparkRitual is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. Wizards of the Coast, Magic: The Gathering, and their logos are trademarks of Wizards of the Coast LLC in the United States and other countries. MAGIC: THE GATHERING&reg; is a trademark of Wizards of the Coast. &copy; 1993&ndash;2026 Wizards of the Coast LLC. All Rights Reserved. For more information about Wizards of the Coast or any of Wizards' trademarks or other intellectual property, please visit their website at <a href="https://company.wizards.com/" target="_blank" rel="noopener">company.wizards.com</a>.</p>
@@ -260,13 +246,11 @@
     </footer>
 
     <main class="layout" id="builder">
+      <div id="cmdFade" class="cmd-backdrop cmd-fade" aria-hidden="true"><div class="bd-layer"></div><div class="bd-layer"></div></div>
       <aside class="panel preview" id="preview"></aside>
-      <!-- Phones: the preview opens as a bottom sheet over this backdrop when a card is tapped. -->
       <div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
 
       <section class="panel deck">
-        <!-- The deck's name (your own: editable in place; someone else's: "Name by author", linking to
-             their profile) and its online sync status. -->
         <div class="deck-head">
           <span id="deckTitle" class="deck-title"></span>
           <textarea id="deckNameInput" class="deck-name-input" rows="1" maxlength="100" spellcheck="false" autocomplete="off" aria-label="Deck name" title="Click to rename"></textarea>
@@ -280,7 +264,6 @@
             <button id="moreBtn" hidden>Load more</button>
           </div>
         </div>
-        <!-- On wide screens only this part scrolls, under a fixed name and search bar (styles.css). -->
         <div class="deck-scroll">
           <div class="commander-box">
             <div class="box-title">Commander <span id="identityLabel" class="identity"></span></div>
@@ -309,7 +292,6 @@
       </section>
     </main>
 
-    <!-- Dialogs: a button with data-close closes its dialog; a button with data-dialog="id" opens one (see app.js). -->
     <dialog id="cmdDialog">
       <div class="dialog-head">
         <h2 id="cmdTitle">Choose Partner / Background</h2>
@@ -327,7 +309,7 @@
       </div>
       <input id="printFilter" type="search" placeholder="Filter by set name, code, number or year">
       <div id="printMsg" class="msg"></div>
-      <div id="printGrid" class="cmd-grid"></div>
+      <div id="printBody" class="print-body"><div id="printGrid" class="cmd-grid"></div><div id="printLoading" class="print-loading"></div></div>
     </dialog>
 
     <dialog id="viewDialog">
@@ -335,7 +317,6 @@
         <h2>View Options</h2>
         <button data-close>Close</button>
       </div>
-      <!-- Layout, then the grid's own options (disabled while the list is shown). Changes apply at once. -->
       <fieldset class="view-group">
         <legend class="view-h">Layout</legend>
         <label class="view-opt"><input type="radio" name="viewLayout" value="list"> List <span class="view-note">two columns when there's room</span></label>
@@ -393,8 +374,6 @@
       </div>
     </dialog>
 
-    <!-- New deck: name it, pick the commander (and a partner or background when it allows one) from the
-         search on the left with a preview on the right, then create it. -->
     <dialog id="newDialog" class="wide new-deck">
       <div class="dialog-head new-head">
         <div>
@@ -410,7 +389,6 @@
           <button id="tabPartner" hidden>Partner / Background (optional)</button>
         </div>
       </div>
-      <!-- The search's results drop down under it while there's something to show, like the builder's. -->
       <div class="new-search" id="newSearchBox">
         <label class="search-pill">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
@@ -421,7 +399,6 @@
           <div id="newResults" class="new-results"></div>
         </div>
       </div>
-      <!-- The chosen commander (or the one hovered in the results). -->
       <div id="newPreview" class="new-preview"></div>
       <div class="dialog-foot new-foot">
         <div class="foot-actions">
@@ -476,12 +453,10 @@
       </nav>
     </dialog>
 
-
-    <script src="config.js?v=20261111k"></script>
-    <script src="cloud.js?v=20261203b"></script>
-    <!-- Order matters: scryfall.js and rules.js define helpers app.js uses as it starts up. -->
-    <script src="scryfall.js?v=20261203c"></script>
-    <script src="rules.js?v=20261203b"></script>
-    <script src="app.js?v=20261203zi"></script>
+    <script src="config.js?v=20261204a"></script>
+    <script src="cloud.js?v=20261204a"></script>
+    <script src="scryfall.js?v=20261204q"></script>
+    <script src="rules.js?v=20261204a"></script>
+    <script src="app.js?v=20261204w"></script>
   </body>
 </html>

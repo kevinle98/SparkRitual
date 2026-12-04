@@ -1,12 +1,6 @@
 'use strict';
 
-/* Deck rules: commander pairing, color identity and the bracket estimate.
-   Loaded before app.js; uses state, WUBRG, scry and friends from there only when called. */
-
-// Memoize a pure function of an object (card or deck) for that object's lifetime.
 const memo = fn => { const m = new WeakMap(); return o => { let v = m.get(o); if (v === undefined) m.set(o, v = fn(o)); return v; }; };
-
-/* ---------- Commander / partner rules ---------- */
 
 const hasKw = (c, k) => c.keywords.some(keyword => keyword.toLowerCase() === k.toLowerCase());
 const isBackground = c => /\bBackground\b/.test(c.type_line);
@@ -40,14 +34,12 @@ function pairQuery(a) {
   return parts.length ? `(${parts.join(' or ')})` : null;
 }
 
-// Legal commanders (no `first`), or cards that can pair with `first`, optionally filtered by name.
 async function searchCommanders(first, text) {
   const q = (first ? `f:commander ${pairQuery(first)}` : 'is:commander -t:background') + nameClause(text);
   const { data } = await scry(searchUrl(q));
   return first ? data.filter(c => canPair(first, c)) : data;
 }
 
-// Combined color identity of a set of commanders, in WUBRG order.
 const identityOf = commanders => {
   const set = new Set(commanders.flatMap(c => c.color_identity || []));
   return [...WUBRG].filter(x => set.has(x));
@@ -66,8 +58,6 @@ function secondSlotAvailable() {
   return state.commanders.length === 1 && pairQuery(state.commanders[0]) !== null;
 }
 
-/* ---------- Bracket estimate ---------- */
-
 const BRACKET_NAMES = { 1: 'Exhibition', 2: 'Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
 const GC_ICON = '<span class="gc" title="Game Changer">&#9670;</span>';
 const LAND_WORDS = /\b(land|plains|island|swamp|mountain|forest)\b/i;
@@ -77,7 +67,6 @@ function isTutor(text) {
   return !!m && !/\bnamed\b/i.test(m[1]) && !LAND_WORDS.test(m[1]);
 }
 
-// The regex tests only depend on the card, so they run once per card object.
 const cardFlags = memo(card => {
   const t = card.oracle_text;
   return {
@@ -87,12 +76,9 @@ const cardFlags = memo(card => {
   };
 });
 
-// Commanders count as one copy each alongside the deck's { card, qty } entries.
 const deckEntries = (commanders = [], cards = {}) => [...commanders.map(card => ({ card, qty: 1 })), ...Object.values(cards)];
 const allCards = (commanders, cards) => deckEntries(commanders, cards).map(e => e.card);
 
-// Heuristic only: counts Game Changers, extra-turn cards, mass land denial and tutors.
-// embed.php has a copy of this rule for link previews (its estimateBracket): change both together.
 function estimateBracket(commanders = state.commanders, cards = state.cards) {
   const gcNames = [];
   let extra = 0, mld = 0, tutors = 0;

@@ -1,25 +1,14 @@
 <?php
-/*
- * Link previews (Discord, Slack, iMessage, X...) for shared decks and public profiles.
- *
- * Those services read a page's Open Graph tags without running its JavaScript, and every SparkRitual page
- * is the same index.html filled in by app.js, so on their own every link previews alike. .htaccess sends
- * /decks/<id> and /users/<name> here instead: this looks the deck or profile up through the same public
- * Supabase calls the app uses (so a private deck, or an account set to Hidden, gets nothing more than the
- * site-wide preview), and returns index.html with the preview tags between its og markers filled in for it.
- * People get the app exactly as before; only the tags differ.
- *
- * The preview image is the art of the deck's first commander, in the printing saved in the deck: Scryfall's
- * "art crop", just the illustration without the card frame. Lookups are cached for a few minutes, since a
- * link posted in a busy channel gets fetched more than once.
- */
 
 const CACHE_SECONDS = 600;
 const SITE = 'SparkRitual';
+const THUMB_PX = 256;
+const THUMB_KEEP = 30 * 86400;
+
+if (isset($_GET['thumb'])) { serveThumb($_GET['thumb']); exit; }
 
 $html = file_get_contents(__DIR__ . '/index.html');
 
-// The Supabase project and its public (anon) key, from config.js, so they're set in one place.
 $config = file_get_contents(__DIR__ . '/config.js');
 preg_match("/supabaseUrl:\s*'([^']*)'/", $config, $url);
 preg_match("/supabaseAnonKey:\s*'([^']*)'/", $config, $key);
@@ -32,14 +21,9 @@ if (preg_match('/^[A-Za-z0-9_-]{1,64}$/', $deckId) && $deckId !== 'personal') $t
 elseif (preg_match('/^\w{2,32}$/', $userName)) $tags = profileTags($userName);
 
 header('Content-Type: text/html; charset=utf-8');
-header('Cache-Control: no-cache'); // same as index.html itself (.htaccess)
+header('Cache-Control: no-cache');
 echo $tags ? replaceTags($html, $tags) : $html;
 
-/* ---------- Previews ---------- */
-
-// "One-Winged Angel" / "Commander: Sephiroth, Fabled SOLDIER · Bracket 3 · by Kevin", with the first
-// commander's art. The bracket is the owner's choice from Deck Settings, else the same estimate the app
-// shows (estimateBracket below), worked out from the deck's cards.
 function deckTags($id) {
   $deck = rpc('get_deck', ['p_id' => $id]);
   if (!$deck || empty($deck['name'])) return null;
@@ -47,6 +31,7 @@ function deckTags($id) {
   $cardQty = array_map('intval', (array) ($deck['cards'] ?? []));
   $byId = cardsById(array_merge($cmdIds, array_keys($cardQty)));
   $commanders = array_values(array_filter(array_map(fn($cid) => $byId[$cid] ?? null, $cmdIds)));
+  $firstId = current(array_filter($cmdIds, fn($cid) => isset($byId[$cid])));
   $bracket = !empty($deck['bracket']) ? (int) $deck['bracket'] : ($byId ? estimateBracket($cmdIds, $cardQty, $byId) : null);
   $facts = [];
   if ($commanders) $facts[] = 'Commander: ' . implode(' + ', array_column($commanders, 'name'));
@@ -56,12 +41,11 @@ function deckTags($id) {
   return [
     'title' => $deck['name'],
     'description' => implode(' · ', $facts) . ($about !== '' ? "\n" . clip($about, 200) : ''),
-    'image' => $commanders[0]['art'] ?? null,
+    'image' => $firstId ? thumbUrl($firstId, $byId[$firstId]['art']) : null,
     'url' => siteUrl('decks/' . rawurlencode($id)),
   ];
 }
 
-// "Kevin's decks" / "12 Commander decks on SparkRitual", with the art of their most recently edited deck.
 function profileTags($name) {
   $profile = rpc('get_profile_decks', ['p_name' => $name]);
   if (!$profile || empty($profile['owner'])) return null;
@@ -73,12 +57,11 @@ function profileTags($name) {
   return [
     'title' => $profile['owner'] . "'s decks",
     'description' => $n ? "$n Commander " . ($n === 1 ? 'deck' : 'decks') . ' on ' . SITE . '.' : 'No decks shared yet.',
-    'image' => $latest['art'] ?? null,
+    'image' => $latest ? thumbUrl($first, $latest['art']) : null,
     'url' => siteUrl('users/' . rawurlencode($profile['owner'])),
   ];
 }
 
-// Swaps the site-wide preview tags in index.html (between the og markers) for these, and the page title.
 function replaceTags($html, $t) {
   $e = fn($s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
   $title = $t['title'] . ' - ' . SITE;
@@ -92,18 +75,18 @@ function replaceTags($html, $t) {
     '<meta name="theme-color" content="#8f5bcc">',
   ];
   if ($t['image']) {
-    // A large image under the text (Discord and X read twitter:card for the size).
     $tags[] = '<meta property="og:image" content="' . $e($t['image']) . '">';
-    $tags[] = '<meta name="twitter:card" content="summary_large_image">';
+    if (strpos($t['image'], 'embed.php?thumb=') !== false) {
+      $tags[] = '<meta property="og:image:width" content="' . THUMB_PX . '">';
+      $tags[] = '<meta property="og:image:height" content="' . THUMB_PX . '">';
+    }
+    $tags[] = '<meta name="twitter:card" content="summary">';
   }
   $block = "<!-- og:start -->\n    " . implode("\n    ", $tags) . "\n    <!-- og:end -->";
   $html = preg_replace('/<!-- og:start -->.*?<!-- og:end -->/s', $block, $html, 1);
   return preg_replace('/<title>.*?<\/title>/s', '<title>' . $e($title) . '</title>', $html, 1);
 }
 
-/* ---------- Lookups ---------- */
-
-// A Supabase database function, called as a signed-out visitor (anon key), so only what's shared comes back.
 function rpc($fn, $args) {
   global $supabase;
   if (!$supabase['url'] || !$supabase['key']) return null;
@@ -114,9 +97,6 @@ function rpc($fn, $args) {
   ], json_encode($args));
 }
 
-// Cards by Scryfall id (the deck's saved printings), id => { name, art, text, game_changer }: art is the
-// art crop of the front face, text the rules text of every face. One batched request per 75 cards, like
-// the app's own lookups (collection() in scryfall.js); ids Scryfall doesn't know are left out.
 function cardsById($ids) {
   $ids = array_values(array_unique(array_filter($ids, fn($id) => preg_match('/^[0-9a-f-]{36}$/i', $id))));
   $out = [];
@@ -137,8 +117,36 @@ function cardsById($ids) {
   return $out;
 }
 
-// The app's bracket estimate (estimateBracket in rules.js), the same rule kept in step with it: counts Game
-// Changers, extra-turn cards, mass land denial and tutors. Commanders count once each, other cards by copies.
+function thumbUrl($cardId, $art) {
+  if (!$art) return null;
+  return function_exists('imagecreatefromstring') ? siteUrl('embed.php?thumb=' . rawurlencode($cardId)) : $art;
+}
+
+function serveThumb($id) {
+  if (!preg_match('/^[0-9a-f-]{36}$/i', $id)) { http_response_code(404); return; }
+  $file = sys_get_temp_dir() . '/sparkritual-thumb-' . strtolower($id) . '.jpg';
+  if (!is_file($file) || time() - filemtime($file) > THUMB_KEEP) {
+    $art = cardsById([$id])[$id]['art'] ?? null;
+    if (!$art) { http_response_code(404); return; }
+    $made = false;
+    if (function_exists('imagecreatefromstring')) {
+      [$raw, $status] = httpRequest($art, ['User-Agent: SparkRitual-LinkPreview/1.0'], null);
+      $src = $raw !== false && $status === 200 ? @imagecreatefromstring($raw) : false;
+      if ($src) {
+        $w = imagesx($src); $h = imagesy($src); $side = min($w, $h);
+        $dst = imagecreatetruecolor(THUMB_PX, THUMB_PX);
+        imagecopyresampled($dst, $src, 0, 0, intdiv($w - $side, 2), intdiv($h - $side, 2), THUMB_PX, THUMB_PX, $side, $side);
+        $made = @imagejpeg($dst, $file, 86);
+      }
+    }
+    if (!$made) { header('Location: ' . $art, true, 302); return; }
+  }
+  header('Content-Type: image/jpeg');
+  header('Cache-Control: public, max-age=' . THUMB_KEEP);
+  header('Content-Length: ' . filesize($file));
+  readfile($file);
+}
+
 function estimateBracket($cmdIds, $cardQty, $byId) {
   $gc = $extra = $mld = $tutors = 0;
   $entries = array_merge(array_map(fn($id) => [$id, 1], $cmdIds), array_map(null, array_keys($cardQty), array_values($cardQty)));
@@ -158,8 +166,6 @@ function estimateBracket($cmdIds, $cardQty, $byId) {
   return 2;
 }
 
-// GET (or POST, with a body) returning decoded JSON, or null on any failure. Answers are cached on disk
-// for CACHE_SECONDS. Scryfall asks every client to identify itself with a User-Agent.
 function fetchJson($url, $headers, $body = null) {
   $cacheFile = sys_get_temp_dir() . '/sparkritual-embed-' . md5($url . "\n" . $body) . '.json';
   if (is_file($cacheFile) && time() - filemtime($cacheFile) < CACHE_SECONDS) {
@@ -169,13 +175,11 @@ function fetchJson($url, $headers, $body = null) {
   [$raw, $status] = httpRequest($url, $headers, $body);
   if ($raw === false || $status < 200 || $status >= 300) return null;
   $data = json_decode($raw, true);
-  if (!is_array($data)) return null; // an empty answer (no such deck) is "null"
+  if (!is_array($data)) return null;
   @file_put_contents($cacheFile, $raw);
   return $data;
 }
 
-// [body or false, HTTP status]. cURL where the host has it; otherwise PHP's own URL reading, which some
-// hosts switch off (allow_url_fopen), so cURL is tried first.
 function httpRequest($url, $headers, $body) {
   if (function_exists('curl_init')) {
     $ch = curl_init($url);
@@ -200,15 +204,11 @@ function httpRequest($url, $headers, $body) {
   return [$raw, $status];
 }
 
-/* ---------- Helpers ---------- */
-
 function siteUrl($path) {
   $base = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
   return 'https://' . $_SERVER['HTTP_HOST'] . $base . '/' . $path;
 }
 
-// Shortens text to at most $max characters, ending in "…" when cut (by characters, not bytes, where the
-// host has the mbstring extension).
 function clip($s, $max) {
   $len = function_exists('mb_strlen') ? 'mb_strlen' : 'strlen';
   $sub = function_exists('mb_substr') ? 'mb_substr' : 'substr';

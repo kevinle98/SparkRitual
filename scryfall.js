@@ -1,8 +1,5 @@
 'use strict';
 
-/* Scryfall: card data from api.scryfall.com, normalized for the app, plus mana-symbol rendering.
-   Loaded before app.js; uses API, cache and esc from there only when called. */
-
 function normalize(c) {
   const faceSrc = c.card_faces && c.card_faces[0].image_uris ? c.card_faces : [c];
   const faces = faceSrc.map(f => ({
@@ -27,52 +24,58 @@ function normalize(c) {
     prices: c.prices ? { usd: c.prices.usd || c.prices.usd_foil } : {},
     legal: c.legalities && c.legalities.commander,
     game_changer: !!c.game_changer,
-    // Ids of the tokens (and emblems) this card makes, from Scryfall's related-card links.
     tokens: (c.all_parts || []).filter(p => p.component === 'token' && p.id !== c.id).map(p => p.id),
   };
 }
 
-// Normalize raw Scryfall cards and register them for hover/click lookups.
 const intern = raw => raw.map(c => { const n = normalize(c); cache.set(n.id, n); return n; });
 
+const GAP_MS = 100, RETRY_MS = 1500, RETRIES = 3;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+let nextSlot = 0;
+async function send(request) {
+  let res;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const now = Date.now(), wait = nextSlot - now;
+      nextSlot = Math.max(now, nextSlot) + GAP_MS;
+      if (wait > 0) await pause(wait);
+      res = await request().catch(e => { if (attempt >= RETRIES) throw e; return null; });
+      if (res && res.status !== 429) return res;
+      if (attempt >= RETRIES) return res;
+      await pause(RETRY_MS * (attempt + 1));
+    }
+  } catch {
+    throw new Error("Couldn't reach Scryfall, the card database. Please try again in a few minutes.");
+  }
+}
+
+const SEARCH_TTL_MS = 10 * 60 * 1000, SEARCH_KEEP = 60;
+const searchCache = new Map();
 async function scry(url) {
-  const res = await fetch(url);
-  const data = await res.json();
+  const hit = searchCache.get(url);
+  if (hit && Date.now() - hit.at < SEARCH_TTL_MS) return { ...hit.data, data: [...hit.data.data] };
+  const res = await send(() => fetch(url));
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 404) return { data: [], next_page: null };
     throw new Error(data.details || 'Scryfall request failed');
   }
   data.data = intern(data.data);
-  return data;
+  searchCache.delete(url);
+  searchCache.set(url, { at: Date.now(), data });
+  if (searchCache.size > SEARCH_KEEP) searchCache.delete(searchCache.keys().next().value);
+  return { ...data, data: [...data.data] };
 }
 
-// Batched lookup by id or name; Scryfall accepts at most 75 identifiers per request.
-// Batches are spaced out (Scryfall asks for 50-100ms between requests). A failed request is tried again
-// up to RETRIES times, waiting longer each time: a "too many requests" reply has no CORS headers, so it
-// looks like a network error.
-const BATCH_GAP_MS = 100, RETRY_MS = 1500, RETRIES = 3;
-const pause = ms => new Promise(r => setTimeout(r, ms));
 async function collection(identifiers) {
   const out = [];
   for (let i = 0; i < identifiers.length; i += 75) {
-    if (i) await pause(BATCH_GAP_MS);
-    const post = () => fetch(`${API}/cards/collection`, {
+    const res = await send(() => fetch(`${API}/cards/collection`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifiers: identifiers.slice(i, i + 75) }),
-    });
-    let res;
-    try {
-      for (let attempt = 0; ; attempt++) {
-        res = await post().catch(e => { if (attempt >= RETRIES) throw e; return null; });
-        if (res && res.status !== 429) break;
-        if (attempt >= RETRIES) break; // a last 429 falls through to the error below
-        await pause(RETRY_MS * (attempt + 1));
-      }
-    } catch {
-      // Browsers hide the real cause (offline, or a Scryfall outage reply without CORS headers).
-      throw new Error("Couldn't reach Scryfall, the card database. Please try again in a few minutes.");
-    }
+    }));
     if (!res.ok) throw new Error(`Scryfall couldn't load the cards right now (error ${res.status}). Please try again in a few minutes.`);
     out.push(...intern((await res.json()).data));
   }
@@ -81,7 +84,7 @@ async function collection(identifiers) {
 
 const searchUrl = q => `${API}/cards/search?unique=cards&order=name&q=${encodeURIComponent(q)}`;
 
-const symbolCache = new Map(); // mana costs and rules lines repeat constantly across renders
+const symbolCache = new Map();
 function symbols(text) {
   let out = symbolCache.get(text);
   if (out === undefined) {

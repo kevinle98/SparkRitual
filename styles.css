@@ -7,42 +7,35 @@
   --text-shadow: 0 1px 4px rgba(0, 0, 0, .6); --pop-shadow: 0 16px 48px rgba(0, 0, 0, .5);
   --ctl-r: 10px; --ctl-line: transparent; --panel-r: 18px; --dialog-r: 22px; --menu-r: 14px;
   --glass: blur(28px) saturate(170%);
-  --glass-bar: rgba(10, 8, 14, .72);     /* the top bar: the panels' frosted glass, much darker */
-  --glass-pop: rgba(30, 27, 36, .78);    /* menus and dropdowns float over busy content */
-  --glass-solid: #1c1922;                /* sticky bars that content scrolls under */
+  --glass-bar: rgba(10, 8, 14, .72);
+  --glass-pop: rgba(30, 27, 36, .78);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 32px rgba(0, 0, 0, .22);
-  --fill: rgba(118, 118, 128, .24);       /* grey fill of pill and round buttons, and segmented tracks */
-  --fill-hover: rgba(118, 118, 128, .4);  /* ...and of those buttons when hovered */
-  --spring: cubic-bezier(.3, 1.6, .5, 1); /* a little overshoot: presses springing back */
-  --ease-out: cubic-bezier(.2, .7, .2, 1); /* things settling into place */
-  --card-r: 4.5% / 3.2%;        /* corner radius of card images */
-  --card-ar: 488 / 680;         /* Scryfall card aspect ratio */
-  --pv-w: calc(52vh * 0.7176);  /* preview card width the builder's left column is sized around */
+  --fill: rgba(118, 118, 128, .24);
+  --fill-hover: rgba(118, 118, 128, .4);
+  --spring: cubic-bezier(.3, 1.6, .5, 1);
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+  --card-r: 4.5% / 3.2%;
+  --card-ar: 488 / 680;
+  --pv-w: calc(52vh * 0.7176);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
+body { background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; }
 [hidden] { display: none !important; }
 button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--ctl-line, var(--line)); border-radius: var(--ctl-r, 6px); padding: 6px 10px; }
 button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.cmd-card { display: block; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: not-allowed; }
-/* Press feedback: buttons dip slightly while pressed and spring back on release (the scale property, so
-   it adds to any transform a button already has). Rules that set their own transition add it back. */
 button { transition: scale .2s var(--spring); }
 button:active:not(:disabled) { scale: .95; transition-duration: .06s; }
 @media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { scale: none; } }
-/* Grey borderless buttons (each sets its own shape): the preview's Flip and Change Printing pills, round
-   icon buttons, and the tray's arrow and test-hand buttons. */
 :root :is(.pv-actions button, .round-btn, .tray-toggle, .hand-actions button) { border: 0; background: var(--fill); }
 :root :is(.pv-actions button, .round-btn, .tray-toggle, .hand-actions button):hover:not(:disabled) { background: var(--fill-hover); }
 
-/* Buttons drawn as plain text or icons, without the default chrome. */
 .side-nav-item, .opts-btn, .nav, .card-menu button, .deck-table th button, .tile-art { border: 0; background: none; }
 
-/* Inline SVG icons are stroked in the current text colour. */
 .menu-btn svg, .side-nav svg, .x-btn svg, .sort-icon, .plus-icon { stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .menu-btn svg, .side-nav svg, .x-btn svg { stroke-width: 1.6; }
 .logo { height: 1.2em; width: auto; display: block; }
@@ -51,27 +44,22 @@ button:active:not(:disabled) { scale: .95; transition-duration: .06s; }
 .msg.err, .sync.err, .status .bad, .danger { color: var(--bad); }
 .status .ok { color: var(--ok); }
 
-/* topbar */
-.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--glass-bar); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border-bottom: 1px solid var(--line); }
 .topbar h1 { display: flex; align-items: center; font-size: 20px; line-height: 1; margin: 0; color: var(--accent); }
 .topbar h1 a, .side-nav-brand { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 
-/* Trim the text box to cap height..baseline so flex centering lines the logo up with the letters,
-   not with the font's ascender/descender space. (Chromium/Safari; others fall back to box centering.) */
 .brand-text { font-family: 'Lexend', system-ui, sans-serif; display: block; line-height: 1; text-box: trim-both cap alphabetic; }
 .spacer { flex: 1; }
 .topbar label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
 #homeSortDir { min-width: 34px; padding-left: 8px; padding-right: 8px; margin-left: -6px; align-self: stretch; }
 .sort-icon { width: 18px; height: 18px; stroke-width: 1.8; }
 
-/* Hamburger button left of the logo; opens the full-height side panel (#sideNav). */
 .menu-btn { width: 36px; height: 36px; padding: 0; flex: none; border-color: transparent; background: none; }
 .menu-btn[aria-expanded="true"] { background: var(--panel2); border-color: var(--line); }
 .menu-btn svg { width: 20px; height: 20px; }
-dialog.side-nav { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(300px, 85vw); height: 100%; max-height: none; max-width: none; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: 8px 0 32px rgba(0,0,0,.5); }
+dialog.side-nav { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(300px, 85vw); height: 100%; max-height: none; max-width: none; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0 20px 20px 0; }
 dialog.side-nav[open] { display: flex; animation: side-nav-in .22s var(--ease-out); }
 @keyframes side-nav-in { from { transform: translateX(-100%); } }
-/* Dismissed (dismissSideNav in app.js): it slides back out and its backdrop fades, then it closes. */
 dialog.side-nav.closing { animation: side-nav-out .2s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
 dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forwards; }
 @keyframes side-nav-out { to { transform: translateX(-100%); } }
@@ -84,32 +72,28 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .side-nav-item svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .side-nav-spacer { flex: 1; }
 
-/* layout */
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: min(40vw, calc(var(--pv-w) + 56px)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; padding: 10px; }
 .deck { grid-column: 2; grid-row: 1; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-r, 8px); overflow-y: auto; padding: 12px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-r, 8px); box-shadow: var(--glass-edge); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); overflow-y: auto; padding: 12px; min-height: 0; }
 .box-title, .curve-title { font-weight: 700; text-transform: uppercase; font-size: 14.4px; letter-spacing: .06em; color: var(--muted); }
 .box-title { margin-bottom: 8px; }
 .identity, .curve-title span { text-transform: none; letter-spacing: 0; }
 .identity { margin-left: 8px; }
 
-/* preview: card panel shared by the builder (#preview) and the landing list view (#homePreview) */
 .preview { position: relative; display: flex; grid-row: 1 / span 2; }
 .preview-empty { flex: 1; color: var(--muted); text-align: center; margin-top: 40px; }
-.preview img.art { width: 100%; border-radius: 5% / 4.5%; display: block; }
+.preview img.art { width: 100%; aspect-ratio: var(--card-ar); border-radius: 5% / 4.5%; display: block; background: var(--panel2); }
 .preview .pv { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .preview .pv-art { position: relative; flex: 0 0 auto; align-self: center; width: min(75%, calc(var(--pv-w) * 0.9)); }
 .preview .pv-text { flex: 1; min-height: 0; display: flex; flex-direction: column; align-self: center; width: min(100%, calc(var(--pv-w) + 32px)); }
 .preview .pv-text-inner { flex: 1; min-height: 0; overflow-y: auto; }
-/* The bottom corners (pvActions in app.js): Flip on the left, Change Printing on the right, as pills. */
 .pv-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .pv-actions .print-btn { margin-left: auto; }
 .pv-actions button { height: 32px; padding: 0 14px; font-size: 14px; line-height: 1; white-space: nowrap; border-radius: 999px; }
 
-/* Card text block shared by every preview, including the new-deck dialog's. */
 .pv h2 { margin: 0 0 2px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .pv .type { color: var(--muted); margin-bottom: 8px; }
-.pv .rules { background: var(--panel2); border-radius: 6px; padding: 8px 10px; }
+.pv .rules { background: var(--panel2); border-radius: 12px; padding: 8px 10px; }
 .pv .rules p { margin: 0 0 6px; white-space: pre-wrap; }
 .pv .rules p:last-child { margin: 0; }
 .pv dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; }
@@ -117,27 +101,23 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .pv dd { margin: 0; }
 .sym { height: 1.05em; width: 1.05em; vertical-align: -0.15em; margin: 0 1px; }
 
-/* commander slots */
 .slots { display: flex; flex-direction: column; gap: 6px; }
-.slot { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px dashed var(--line); border-radius: 6px; padding: 6px 8px; min-height: 36px; }
+.slot { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px dashed var(--line); border-radius: 999px; padding: 6px 6px 6px 16px; min-height: 36px; }
 .slot.filled { border-style: solid; cursor: pointer; }
 .slot.filled.sel { border-color: var(--accent); outline: 1px solid var(--accent); }
 .slot .nm { flex: 1; font-weight: 600; }
 .slot .label { color: var(--muted); font-size: 14.4px; }
-.slot button { padding: 2px 8px; }
-.slot .x-btn { width: 26px; height: 26px; padding: 0; flex: none; }
+.slot button { padding: 2px 12px; border-radius: 999px; }
+.slot .x-btn { width: 26px; height: 26px; padding: 0; border-radius: 50%; flex: none; }
 .x-btn svg { width: 10px; height: 10px; }
 
-.status { margin: 10px 0; padding: 6px 10px; border-radius: 6px; background: var(--panel2); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.status { margin: 10px 0; padding: 6px 16px; border-radius: 999px; background: var(--panel2); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
-/* ---------- Juice: small animations acknowledging deck edits (app.js, "Juice") ---------- */
-/* The card count rolls to its new number: in from below as it goes up, from above as it goes down. */
 .status .count { display: inline-block; font-variant-numeric: tabular-nums; }
 .count.roll-up { animation: count-in-up .28s var(--ease-out); }
 .count.roll-down { animation: count-in-down .28s var(--ease-out); }
 @keyframes count-in-up { from { transform: translateY(70%); opacity: 0; } }
 @keyframes count-in-down { from { transform: translateY(-70%); opacity: 0; } }
-/* The deck just became complete: a green glow rings out from the status pill as a shine sweeps across it. */
 .status.complete { position: relative; overflow: hidden; animation: status-glow .8s ease-out; }
 .status.complete::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
@@ -146,14 +126,12 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 }
 @keyframes status-glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 @keyframes status-shine { to { transform: translateX(100%); } }
-/* A row or tile a copy was just added to: a springy pop with a brief accent flash. */
 :is(.row, .tile).pop { animation: item-pop .45s cubic-bezier(.3, 1.5, .5, 1); }
 @keyframes item-pop {
   0% { scale: .96; background-color: color-mix(in srgb, var(--accent) 40%, transparent); }
   45% { scale: 1.03; }
   100% { scale: 1; }
 }
-/* The card flying from a search result into the deck (flyToDeck). */
 .flyer {
   position: fixed; left: 0; top: 0; z-index: 2000; width: 64px; aspect-ratio: var(--card-ar); pointer-events: none;
   border-radius: 6% / 4.5%; background: var(--accent) center / cover no-repeat; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
@@ -161,9 +139,8 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 @media (prefers-reduced-motion: reduce) { .count.roll-up, .count.roll-down, .status.complete, .status.complete::after { animation: none; } }
 .gc { color: var(--gc); font-size: 14.4px; cursor: help; }
 
-/* deck rows and tiles */
 .group h3 { margin: 12px 0 4px; font-size: 15.6px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
-.row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: default; }
+.row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; cursor: default; }
 .row:hover { background: var(--panel2); }
 .row .qty { width: 24px; text-align: right; color: var(--muted); }
 .row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -173,22 +150,29 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .row.illegal .nm { color: var(--bad); text-decoration: line-through; }
 .row.sel { background: var(--panel2); outline: 1px solid var(--accent); }
 .row.top { outline: 1px solid var(--accent); }
-.row button, .tile .acts button { padding: 0 7px; line-height: 20px; }
-.row .acts, .tile .acts { display: none; gap: 3px; }
+.row button { padding: 0 7px; line-height: 20px; }
+.row .acts, .tile .acts { display: none; flex: none; align-items: center; gap: 1px; padding: 2px; border-radius: 999px; background: var(--fill); }
+.acts button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); line-height: 1; }
+.acts button:hover:not(:disabled) { background: var(--fill-hover); }
+.acts button:disabled { opacity: .35; }
+.act-icon { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.act-icon circle { fill: currentColor; stroke: none; }
 .row:hover .acts, .tile:hover .acts { display: flex; }
-/* Touch screens can't hover, so the +1 and options buttons are always there to tap. (A shared,
-   read-only deck still hides them: body.shared's rule below is more specific.) */
-/* Search results' preview button: touch screens only, since a mouse previews by hovering. */
+@media (hover: hover) {
+  .row:has(> .acts) { position: relative; }
+  .row .acts { position: absolute; right: 2px; top: 0; bottom: 0; margin-block: auto; height: max-content; }
+  .row .acts button { width: 20px; height: 20px; }
+  body:not(.shared) .row:hover:has(> .acts) > .price { visibility: hidden; }
+}
 .row .info-btn { display: none; flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; font: italic 600 13px/1 Georgia, serif; }
 @media (hover: none) {
   .row .acts, .tile .acts { display: flex; }
   .row .info-btn { display: inline-flex; }
 }
 
-/* List: two columns when each can be at least 340px wide, otherwise one. */
 .view-list .items { columns: 340px 2; column-gap: 12px; }
 .view-list .row { break-inside: avoid; }
-.view-grid-m { --cw: 130px; } .view-grid-l { --cw: 190px; } /* labelled Small and Large in View Options */
+.view-grid-m { --cw: 130px; } .view-grid-l { --cw: 190px; }
 .view-grid-m .items, .view-grid-l .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cw), 1fr)); gap: 8px; padding-top: 6px; }
 .stacked .items { gap: 0 8px; padding-bottom: calc(var(--cw) * 1.4); }
 .tile { position: relative; min-width: 0; }
@@ -196,20 +180,17 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .tile.illegal img { outline: 2px solid var(--bad); }
 .tile.sel img, .stacked .tile:hover img { box-shadow: 0 0 0 2px var(--accent); }
 .tile .tq { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,.75); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 13px; }
-.tile .acts { position: absolute; bottom: 4px; right: 4px; }
-.tile .acts button { background: rgba(0,0,0,.8); }
+.tile .acts { position: absolute; bottom: 6px; right: 6px; background: rgba(14, 12, 18, .62); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); }
 .stacked .tile { height: 28px; }
 .stacked .tile:hover { z-index: 2; }
 .stacked .tile .acts { top: 4px; bottom: auto; }
 
-/* floating menus: card options in the builder, deck options on the landing page */
-.card-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--menu-r, 6px); padding: 4px; box-shadow: var(--pop-shadow); }
-.card-menu button { text-align: left; justify-content: flex-start; white-space: nowrap; }
+.card-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; background: var(--glass-pop); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border: 1px solid var(--line); border-radius: var(--menu-r, 6px); padding: 4px; box-shadow: var(--pop-shadow); }
+.card-menu button { border-radius: 8px; text-align: left; justify-content: flex-start; white-space: nowrap; }
 .card-menu button:hover, .card-menu button:focus-visible { background: var(--panel2); outline: none; }
 .deck-menu { padding: 3px; min-width: 110px; }
-.deck-menu button { font-size: 14px; padding: 5px 10px; border-radius: 4px; }
+.deck-menu button { font-size: 14px; padding: 5px 10px; }
 
-/* view options: a Layout group, then the grid's options (dimmed and disabled while the list is shown) */
 .view-group { margin: 0; padding: 0; border: 0; min-width: 0; transition: opacity .2s; }
 .view-group + .view-group { margin-top: 10px; }
 .view-group:disabled { opacity: .45; }
@@ -219,14 +200,9 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .view-opt input { width: auto; }
 .view-note { color: var(--muted); font-size: 13px; }
 
-/* Deck title block at the top of the deck panel: the name (your own: editable in place; someone else's:
-   "Name by author") on the left, the sync status on the right. A long name wraps onto more lines; the
-   editable one is a one-row <textarea> that app.js grows to fit (sizeDeckNameInput). */
 .deck-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; margin-bottom: 4px; }
 .deck-title, .deck-name-input { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 24px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .deck-title { padding: 4px 0; }
-/* Your own deck: the name looks like plain text until hovered or focused. Its box lines up with the
-   search bar and blocks below it. */
 .deck-name-input {
   display: block; padding: 3px 8px; min-width: 6ch; resize: none; overflow: hidden;
   font-family: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: 6px;
@@ -236,24 +212,20 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 body:not(.shared) #deckTitle, body.shared #deckNameInput { display: none; }
 .owner-link { color: var(--accent); text-decoration: none; }
 .owner-link:hover, .owner-link:focus-visible { text-decoration: underline; }
-/* The status is centred on the name's first line: it starts as far down as the name's text (the name
-   box's 3px padding + 1px border) and its line is as tall as the name's (24px x 1.25). */
 .sync { padding-top: 4px; line-height: 30px; margin-left: auto; flex: none; max-width: 45%; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* search: sticks to the top while the deck list scrolls (inside the panel on wide screens, the page on phones) */
-.searchbar { position: sticky; top: -12px; z-index: 5; margin: -12px -12px 10px; padding: 12px 12px 8px; background: var(--panel); }
-.deck-head + .searchbar { margin-top: 0; padding-top: 8px; top: 0; } /* not the panel's first child any more */
+.searchbar { position: sticky; top: -12px; z-index: 5; margin: -12px -12px 10px; padding: 12px 12px 8px; border-bottom: 1px solid transparent; --ctl-line: rgba(255, 255, 255, .16); }
+.deck-head + .searchbar { margin-top: 0; padding-top: 8px; top: 0; }
 .searchbar input { width: 100%; padding: 9px 12px; }
-.drop { display: none; position: absolute; left: 12px; right: 12px; top: calc(100% - 6px); max-height: 60vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--menu-r, 6px); padding: 4px 6px; box-shadow: var(--pop-shadow); }
+.drop { display: none; position: absolute; left: 12px; right: 12px; top: calc(100% - 6px); max-height: 60vh; overflow-y: auto; background: var(--glass-pop); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border: 1px solid var(--line); border-radius: var(--menu-r, 6px); padding: 4px 6px; box-shadow: var(--pop-shadow); }
 .drop.open { display: block; }
 .drop .msg:empty { display: none; }
 #searchResults .row { cursor: pointer; }
 #searchResults .row.owned { opacity: .45; cursor: not-allowed; }
 #moreBtn { display: block; margin: 10px auto 0; }
 
-/* dialogs */
-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--dialog-r, 10px); width: min(760px, 92vw); max-height: 85vh; padding: 16px; }
-dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog { background: rgba(30, 27, 36, .62); box-shadow: var(--pop-shadow), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); color: var(--text); border: 1px solid var(--line); border-radius: var(--dialog-r, 10px); width: min(760px, 92vw); max-height: 85vh; padding: 16px; }
+dialog::backdrop { background: rgba(0, 0, 0, .35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 dialog[open] { display: flex; flex-direction: column; gap: 8px; }
 dialog.wide { width: 94vw; max-width: 2000px; height: 80vh; }
 #viewDialog { width: min(320px, 94vw); }
@@ -265,7 +237,7 @@ dialog.wide { width: 94vw; max-width: 2000px; height: 80vh; }
 dialog input { width: 100%; }
 dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 Consolas, monospace; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: var(--ctl-r, 6px); padding: 8px 10px; }
 #settingsDialog textarea { height: auto; }
-.apply { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.apply { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .tabs button.active { border-color: var(--accent); background: var(--panel); }
@@ -274,16 +246,18 @@ dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 
 .cmd-card img { width: 100%; border-radius: var(--card-r); display: block; }
 .cmd-card:hover, .cmd-card.cur { border-color: var(--accent); }
 #printDialog .cmd-grid { flex: 1; min-height: 0; align-content: start; }
+.print-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#printGrid { transition: opacity .35s ease; }
+.print-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.print-body.busy #printGrid { opacity: 0; pointer-events: none; transition: none; }
+.print-body.busy .print-loading { opacity: 1; visibility: visible; transition: none; }
+@media (prefers-reduced-motion: reduce) { #printGrid, .print-loading { transition: none; } }
 .pcap { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
-/* new deck: a header with a hint and a round close button; the name and the Commander / Partner choice
-   (a segmented pill like the tray's tabs); a pill search; the results beside a frosted preview; and the
-   footer's pills, Create deck in the accent colour. */
 dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
 .new-head { align-items: flex-start; gap: 16px; }
 .new-head h2 { font-size: 24px; }
 .new-sub { margin: 4px 0 0; color: var(--muted); font-size: 14.5px; }
-/* A round icon button (close), like the card preview's. */
 .round-btn { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: var(--text); }
 .round-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .new-fields { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -294,7 +268,6 @@ dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
 .search-pill svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 .search-pill input { flex: 1; height: 100%; padding: 0; border: 0; background: none; font-size: 15.5px; outline: none; }
 .search-pill input::placeholder, .pill-input::placeholder { color: var(--muted); opacity: 1; }
-/* Segmented pill: the choices sit in one grey track and the chosen one is a lighter pill. */
 .tabs.seg { flex: 0 1 auto; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
 .tabs.seg button {
   height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 14.5px;
@@ -303,18 +276,15 @@ dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
 }
 .tabs.seg button:hover { color: var(--text); }
 .tabs.seg button.active { background: rgba(255, 255, 255, .16); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
-/* The search's results drop down under it (over the preview), in the same frosted pop-up as the
-   builder's search; the first row (.top) is what Enter picks. */
 .new-search { position: relative; z-index: 10; }
 .new-drop { left: 0; right: 0; top: calc(100% + 6px); max-height: min(50vh, 440px); padding: 6px; border-radius: 18px; }
 .new-results { display: flex; flex-direction: column; gap: 2px; }
-.new-results .row { padding: 8px 12px; border-radius: 12px; cursor: pointer; transition: background .15s; }
+.new-results .row { padding: 8px 12px; cursor: pointer; transition: background .15s; }
 .new-results .row:hover { background: rgba(255, 255, 255, .08); }
 .new-results .row.top { outline: 0; background: rgba(255, 255, 255, .05); }
 .new-results .row.sel { background: color-mix(in srgb, var(--accent) 24%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
 .new-drop .msg:empty { display: none; }
 .new-drop .msg { margin: 6px 10px; }
-/* The chosen commander (or the one hovered in the results) fills the rest of the dialog. */
 .new-preview { flex: 1; min-height: 0; overflow-y: auto; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 18px; padding: 16px; }
 .new-preview .preview-empty { margin-top: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
 .new-foot { padding-top: 2px; }
@@ -322,7 +292,6 @@ dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
 .pill-select { height: 42px; padding: 0 34px 0 18px; border: 0; border-radius: 999px; background-color: rgba(118, 118, 128, .26); font-size: 15px; }
 .new-foot .pill-btn.primary { padding: 0 26px; }
 .new-foot .pill-btn.primary:disabled { box-shadow: none; }
-/* Text on the left with the Flip button (pv-actions) under it, the card on the right. */
 .new-preview .pv {
   display: grid; grid-template-columns: minmax(0, 1fr) 45%; grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas: "text art" "actions art"; gap: 10px; height: 100%; min-height: 0;
@@ -336,15 +305,11 @@ dialog.new-deck { gap: 14px; padding: 22px 24px; max-width: 1400px; }
 .new-preview .rules { background: var(--panel); padding: 6px 8px; }
 .new-preview dl { margin-top: 8px; }
 
-/* settings / account */
 .share-row { display: flex; gap: 8px; }
 .share-row input { flex: 1; }
 #shareBox select { width: 100%; }
-/* login (/login) and welcome (/welcome) pages */
 body.login #builder, body.login .builder-only, body:not(.login) #login { display: none; }
 body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome { display: none; }
-/* Pill buttons for calls to action (the welcome and login pages, the empty carousel): a frosted grey
-   pill, or the accent colour for the main one. */
 .pill-btn {
   height: 42px; padding: 0 20px; gap: 10px; font-size: 15.5px; font-weight: 500; white-space: nowrap; text-shadow: none;
   border: 0; border-radius: 999px; background: rgba(118, 118, 128, .26); color: var(--text);
@@ -354,14 +319,10 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
 .pill-btn.primary { background: var(--accent); color: #fff; box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 45%, transparent); }
 .pill-btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 60%, transparent); }
 
-/* The welcome and login pages: the artwork full-bleed, softly blurred and darkened toward the edges,
-   under a frosted glass card like the rest of the site's panels. */
 .art-page {
   flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 48px 16px 0; box-sizing: border-box;
   position: relative; isolation: isolate; background: var(--bg);
 }
-/* The art sits on its own layer so it can be blurred without blurring the text. It overhangs the page
-   (clipped by overflow: hidden) so the blur doesn't fade in at the edges. */
 .art-page::before {
   content: ""; position: absolute; inset: -24px; z-index: -1; filter: blur(3px) saturate(1.1);
   background:
@@ -369,8 +330,6 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
     linear-gradient(rgba(28, 14, 44, .35), rgba(12, 10, 16, .55)),
     url("images/login-bg.jpg") center / cover no-repeat;
 }
-/* The page itself can't scroll (it clips the blur), so the card shrinks and scrolls on very short screens
-   instead. margin: auto centres it in the space above the footer. It rises in when the page opens. */
 .art-card {
   width: min(420px, 100%); min-height: 0; overflow-y: auto; margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
   padding: 36px 32px; border-radius: 28px; border: 1px solid rgba(255, 255, 255, .1);
@@ -384,12 +343,9 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
 .art-card .msg { margin: 0 0 8px; }
 
 .welcome-card { width: min(540px, 100%); padding: 40px 36px 28px; }
-/* Logo left of the name, centred on the letters: .brand-text trims the text box to cap height..baseline
-   (same as the top bar), so flex centring lines the logo up with the letters, not the font's spare space. */
 .art-card .welcome-title { display: flex; align-items: center; justify-content: center; gap: .25em; margin-bottom: 14px; font-family: 'Lexend', system-ui, sans-serif; font-size: clamp(36px, 8vw, 52px); font-weight: 700; line-height: 1; color: var(--accent); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); }
 .welcome-logo { height: 1.1em; width: auto; flex: none; }
 .welcome-card .msg { font-size: 16.5px; line-height: 1.5; margin-bottom: 14px; color: var(--text); opacity: .85; }
-/* Three feature chips, rising in one after another just after the card. */
 .welcome-features { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
 .welcome-features li {
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; border-radius: 999px; font-size: 13.5px;
@@ -400,7 +356,6 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
 .welcome-actions { display: flex; gap: 10px; width: 100%; max-width: 380px; }
 .welcome-actions .pill-btn { flex: 1; }
 .welcome-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
-/* Narrow phones: the buttons stack (each full height, not sharing it), and the card hugs the screen more. */
 @media (max-width: 420px) {
   .welcome-actions { flex-direction: column; }
   .welcome-actions .pill-btn { flex: none; }
@@ -409,7 +364,6 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
 @media (prefers-reduced-motion: reduce) { .art-card, .welcome-features li { animation: none; } }
 .login-options { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 8px; }
 .login-options .pill-btn { width: 100%; }
-/* provider marks are single-colour and take the text colour */
 .login-options svg, .link-row svg { flex: none; fill: currentColor; }
 .login-options svg { width: 20px; height: 20px; }
 .link-row svg { width: 18px; height: 18px; color: var(--muted); }
@@ -418,43 +372,32 @@ body.welcome #builder, body.welcome .builder-only, body:not(.welcome) #welcome {
 .link-row .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .link-row .who small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* landing page */
 body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.home) .home-only { display: none; }
-.home-page { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; background: var(--floor); }
-/* Only the chosen landing view is shown. */
+.home-page { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; }
 .home-page:not([data-view="carousel"]) .home-inner, .home-page:not([data-view="gallery"]) .gallery-view, .home-page:not([data-view="list"]) .list-view { display: none; }
 .home-inner { width: 100%; display: flex; align-items: stretch; }
 .carousel-wrap { --w: max(180px, min(58vw, calc((100vh - 80px) / 2.23))); --h: calc(var(--w) * 1.393); --top: calc(var(--h) * 0.1 + 24px);
-  /* Card top edge: vertically centered in the stage, but never higher than --top and always leaving at least
-     half a card of floor below for the deck info. Percentages resolve against the stage height at each use. */
   --card-top: max(var(--top), min(50% - var(--h) / 2, 100% - var(--h) * 1.5));
   position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-  /* The stage fills the page height: cards sit at --card-top and the floor runs from under them to the bottom. */
 .carousel { position: relative; flex: 1 0 auto; min-height: calc(var(--h) * 1.5 + var(--top)); overflow: hidden; perspective: calc(var(--w) * 3.7); perspective-origin: 50% calc(var(--card-top) + var(--h)); background: var(--floor); touch-action: pan-y; }
 .carousel::after { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--card-top) + var(--h)); bottom: 0; background: linear-gradient(var(--floor-glow), var(--floor-glow-end) 45%, transparent); border-top: 1px solid var(--floor-line); pointer-events: none; z-index: 100; }
 
-
-/* z-index is not transitioned: restack() in app.js sets it each frame from the cards' real positions. */
 .slide { position: absolute; top: var(--card-top); left: 50%; width: var(--w); margin-left: calc(var(--w) / -2); cursor: pointer; will-change: transform; filter: brightness(.6); transition: transform .45s var(--ease-out), filter .45s; user-select: none; -webkit-user-drag: none; }
-.carousel.resizing .slide, .carousel.dragging .slide { transition: none; } /* app.js places them directly */
+.carousel.resizing .slide, .carousel.dragging .slide { transition: none; }
 .carousel.dragging, .carousel.dragging .slide { cursor: grabbing; }
 .slide.sel { filter: none; }
 .slide .cover, .tile-art img, .tile-art .blank { width: 100%; aspect-ratio: var(--card-ar); object-fit: cover; display: block; }
 .slide .cover { border-radius: var(--card-r); }
 
-/* Opaque mirror that fades to the floor color, so overlapping reflections occlude rather than blend. */
 .slide .refl { position: absolute; top: 100%; left: 0; width: 100%; aspect-ratio: var(--card-ar); transform: scaleY(-1); border-radius: var(--card-r); overflow: hidden; pointer-events: none; background: var(--floor); }
 .slide .refl img { width: 100%; height: 100%; object-fit: cover; display: block; filter: brightness(.6) blur(2px); transform: scale(1.04); }
 .slide .refl::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--floor) 42%, color-mix(in srgb, var(--floor) 60%, transparent)); }
 
-/* Empty deck face: a faint pane of glass where the commander art would be. */
 .blank { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); }
 .refl .blank { width: 100%; height: 100%; }
 .refl .blank, .tile-art .blank { border-radius: inherit; }
 
-/* Empty-state "create a deck" card (the carousel's selected slot, the gallery's only tile): accent-tinted
-   glass with a plus and "New deck", lifting into a soft accent glow when hovered. */
 .slide.placeholder .cover.blank, .tile-art.placeholder {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%; text-align: center; padding: 0 10%; line-height: 1.35;
   color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -471,35 +414,30 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .slide.placeholder:active .cover.blank { scale: .97; }
 .ph-label { font-weight: 600; letter-spacing: .01em; }
 
-/* Decorative empty decks beside the empty-state placeholder; not interactive. */
 .slide.ghost { pointer-events: none; cursor: default; }
-/* Side slides are dimmed by brightness(.6), so these land as faint panes on screen. */
 .slide.ghost .blank { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); }
 .plus-icon { width: 26%; height: auto; stroke-width: 1.3; color: var(--text); }
 .deck-info { position: absolute; left: 0; right: 0; padding-left: calc(var(--w) * .16); top: calc(var(--card-top) + var(--h)); bottom: 0; z-index: 250; text-align: left; display: flex; align-items: center; pointer-events: none; text-shadow: var(--text-shadow); }
 .deck-info .info-text { display: flex; flex-direction: column; gap: calc(var(--w) * .013); min-width: 0; }
 .deck-info .title { font-weight: 700; font-size: calc(var(--w) * .09); margin-bottom: calc(var(--w) * .013); }
-.deck-info .title .by { font-weight: 400; color: var(--muted); } /* "by <owner>" on a public profile */
+.deck-info .title .by { font-weight: 400; color: var(--muted); }
 .deck-info .meta { font-size: calc(var(--w) * .06); }
 .deck-info .lbl, .deck-info .title.muted { color: var(--muted); }
 .deck-info .title-row { display: flex; align-items: center; gap: calc(var(--w) * .04); margin-bottom: calc(var(--w) * .013); }
 .deck-info .title-row .title { margin-bottom: 0; min-width: 0; overflow-wrap: anywhere; }
 
-/* "⋯" deck options button, used in every landing view; the menu it opens is the shared .deck-menu. */
 .opts-btn { flex-shrink: 0; font-size: 20px; line-height: 1; padding: .05em .3em; color: var(--muted); }
 .opts-btn:hover, .opts-btn[aria-expanded="true"] { color: var(--text); background: var(--overlay); }
 .deck-info .opts-btn { font-size: calc(var(--w) * .07); pointer-events: auto; text-shadow: inherit; }
-/* No decks yet (onboardHtml in app.js): a title, one line on what the app does, and the buttons. */
 .deck-info .onboard { display: flex; flex-direction: column; gap: calc(var(--w) * .02); max-width: min(calc(var(--w) * 2.2), 100% - 24px); }
 .deck-info .onboard .title { margin: 0; }
 .deck-info .lede { margin: 0; font-size: calc(var(--w) * .055); line-height: 1.45; color: var(--muted); }
 .onboard-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: calc(var(--w) * .03); pointer-events: auto; }
 .nav { position: absolute; top: calc(var(--card-top) + var(--h) / 2); transform: translateY(-50%); z-index: 300; width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 48px; line-height: 1; border-radius: 0; color: var(--muted); }
 .nav:hover:not(:disabled) { color: var(--text); }
-.nav[hidden] { display: none; } /* no decks to step through (the display: flex above would override hidden) */
+.nav[hidden] { display: none; }
 #prevBtn { left: 16px; } #nextBtn { right: 16px; }
 
-/* Gallery: an album-style grid of commander covers. */
 .gallery-view { flex: 1; align-self: flex-start; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 15vw, 220px), 1fr)); gap: 28px 20px; padding: 24px; }
 .tile-art { display: block; width: 100%; padding: 0; border-radius: var(--card-r); overflow: hidden; transition: transform .2s, box-shadow .2s, scale .2s var(--spring); }
 .tile-art:hover, .tile-art:focus-visible { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(0, 0, 0, .55); outline: none; }
@@ -511,12 +449,11 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .tile-name { font-weight: 600; }
 .tile-sub { color: var(--muted); font-size: 13px; }
 
-/* List: commander preview on the left (like the deck builder), a sortable table of decks on the right. */
-.list-view { flex: 1; min-width: 0; display: grid; grid-template-columns: min(40vw, calc(var(--pv-w) + 56px)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; padding: 10px; background: var(--bg); }
+.list-view { flex: 1; min-width: 0; display: grid; grid-template-columns: min(40vw, calc(var(--pv-w) + 56px)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; padding: 10px; }
 #homePreview { grid-row: auto; }
 .deck-table-wrap { padding: 0; overflow: auto; }
 .deck-table { width: 100%; border-collapse: collapse; font-size: 14.4px; }
-.deck-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--panel); border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.deck-table th { padding: 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 .deck-table th button { width: 100%; justify-content: flex-start; gap: 4px; padding: 10px 12px; border-radius: 0; color: var(--muted); font-weight: 600; }
 .deck-table th button:hover, .deck-table th[aria-sort="ascending"] button, .deck-table th[aria-sort="descending"] button { color: var(--text); }
 .deck-table td { padding: 8px 12px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
@@ -533,34 +470,24 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .deck-table .c-opts { width: 1%; padding: 0 6px; text-align: right; }
 .deck-table .list-empty { padding: 24px 12px; color: var(--muted); text-align: center; white-space: normal; }
 
-/* bottom tray: mana curve, test hand and tokens. column-reverse puts the tabs (.tray-head) at the bottom so
-   the panel opens upward, above them, and the tabs stay put. */
-.tray { grid-column: 2; grid-row: 2; --th: clamp(170px, 27vh, 250px); --tray-gap: 6px; display: flex; flex-direction: column-reverse; gap: var(--tray-gap); background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-r, 8px); padding: 8px 12px 10px; }
-/* Which panel shows is set by setTray() in app.js (the hidden attribute). */
-/* Opening and closing slide the panel's height; its contents keep their full height (--th), anchored
-   to the bottom, so they're revealed like a drawer rather than squashed. Closed, the panel also takes
-   back the gap above the tabs and is hidden once the slide ends, so nothing in it can be focused. */
-.tray-body { overflow: hidden; align-items: flex-end; transition: height .3s ease, margin .3s ease; }
+.tray { grid-column: 2; grid-row: 2; --th: clamp(170px, 27vh, 250px); --tray-gap: 8px; display: flex; flex-direction: column-reverse; gap: var(--tray-gap); background: var(--panel); border: 1px solid var(--line); border-radius: 26px; padding: 8px; box-shadow: var(--glass-edge); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.tray-body { display: flex; height: var(--th); padding: 0 10px; overflow: hidden; align-items: flex-end; transition: height .3s ease, margin .3s ease; }
 .tray-body > * { height: var(--th); }
 .tray.collapsed .tray-body { height: 0; margin-bottom: calc(-1 * var(--tray-gap)); visibility: hidden; transition: height .3s ease, margin .3s ease, visibility 0s .3s; }
 @media (prefers-reduced-motion: reduce) { .tray-body, .tray.collapsed .tray-body { transition: none; } }
 .tray-head { display: flex; align-items: center; gap: 12px; }
 .tray-head .tabs button, .tray-toggle { height: 30px; padding: 0 10px; font-size: 14.3px; line-height: 1; }
-/* Fits the 28px title row, without the title's bold uppercase lettering. */
 .hand-actions button { height: 28px; padding: 0 10px; font-size: 14.3px; line-height: 1; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .tray-toggle { margin-left: auto; }
 .tray.collapsed .tray-toggle { transform: rotate(180deg); }
-.tray-body { display: flex; height: var(--th); }
 .curve { display: flex; flex-direction: column; gap: 6px; flex: 1 1 0; min-width: 0; }
 .curve-title { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 28px; }
 .curve-title span { font-weight: 400; }
-.hand-actions .hand-info { margin-right: auto; } /* the count on the left, the buttons on the right */
+.hand-actions .hand-info { margin-right: auto; }
 .bars { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 96px; }
 .bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .bar .track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; padding-top: 18px; }
-.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; transition: height .35s var(--ease-out); }
-/* Opening the curve (renderCurve in app.js): the bars rise from nothing, left to right, 50ms apart
-   (--i is the bar's mana value). A deck edit just moves them (above). */
+.bar .fill { position: relative; width: 70%; min-height: 2px; background: var(--art-bar, var(--accent)); border-radius: 3px 3px 0 0; transition: height .35s var(--ease-out); }
 .bars.rising .fill { transition-duration: .5s; transition-delay: calc(var(--i, 0) * 50ms); }
 @media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
 .bar .cnt { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 14.4px; }
@@ -573,28 +500,19 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 .hc + .hc { margin-left: var(--gap, 6px); }
 .hc img { height: var(--ch, clamp(120px, 20vh, 190px)); display: block; border-radius: 5% / 4.5%; }
 .hand-empty { color: var(--muted); align-self: center; }
-/* Dealing a row (the test hand and the tokens; dealRow in app.js): each dealt card swipes in from the
-   right, fading in as it slides over the card before it, left to right, --step apart (70ms, less for a
-   long row; --i is the card's place in the row). While images load the animation is held at its start
-   (paused, with backwards fill), so the card stays hidden: the whole row (.dealing, with the spinner
-   over its middle), or just a drawn card (.held). Hidden cards can't be hovered or tapped. */
 @keyframes deal-in { from { opacity: 0; transform: translateX(60px); } }
 :is(.hand-cards, .token-cards) { position: relative; }
 .dealt { animation: deal-in .4s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--step, 70ms)); }
 :is(.dealing > .dealt, .dealt.held) { animation-play-state: paused; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { @keyframes deal-in { from { opacity: 0; } } }
 :is(.hand-cards, .token-cards) > .spinner { position: absolute; inset: 0; padding: 0; pointer-events: none; }
-.tokens > .spinner { flex: 1; padding: 0; } /* token data loading: centred below the (empty) title row */
-/* tokens: one row of token cards at full tray height, scrolling sideways when there are many */
+.tokens > .spinner { flex: 1; padding: 0; }
 .tokens { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-/* Same row behaviour as the test hand: fitCardRow() in app.js sets --ch and --gap, so the tokens
-   overlap like a fanned hand once there are too many to fit side by side. */
 .token-cards { display: flex; flex: 1; min-height: 0; overflow: hidden; align-items: flex-start; }
 .tk { position: relative; flex: 0 0 auto; }
 .tk + .tk { margin-left: var(--gap, 6px); }
 .tk img { height: var(--ch, clamp(120px, 20vh, 190px)); aspect-ratio: var(--card-ar); display: block; border-radius: 5% / 4.5%; }
 
-/* read-only shared deck page */
 .shared-only { display: none; }
 body.shared .shared-only { display: inline-block; }
 body.shared .desc.shared-only { display: none; }
@@ -604,23 +522,15 @@ body.shared .slot button, body.shared .row .acts, body.shared .tile .acts { disp
 
 @media (max-width: 1000px) {
   body { height: auto; min-height: 100vh; min-height: 100dvh; }
-  /* The page scrolls here, not the landing area. As its own scroll box with overscroll-behavior:
-     contain it swallowed touch swipes (nothing to scroll inside, and not allowed to pass them on),
-     so a long gallery or list couldn't be scrolled on a phone. */
   .home-page { overflow: visible; overscroll-behavior: auto; }
-  /* minmax(0, 1fr), not 1fr: a plain 1fr column grows to fit its widest content, and the test hand's
-     row of cards then stretched the whole page sideways. align-content: start keeps short decks from
-     stretching the panels. */
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-content: start; }
   .preview, .deck, .tray { grid-column: 1; grid-row: auto; }
   .list-view { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-self: flex-start; }
-  #homePreview { order: 2; } /* table first on narrow screens, commander preview below it */
+  #homePreview { order: 2; }
   .preview .pv-art { width: min(90%, 54vw); }
   .panel { max-height: 80vh; }
 }
 
-/* Phone-only and wide-only pieces of the top bars (builder and landing page). On pages where one
-   doesn't belong, .builder-only / .home-only's display: none is more specific and wins. */
 .phone-only, .pv-close, .pv-nav { display: none; }
 .more-btn { width: 36px; height: 34px; padding: 0; font-size: 20px; line-height: 1; }
 .card-menu .menu-label { padding: 6px 10px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
@@ -628,24 +538,14 @@ body.shared .slot button, body.shared .row .acts, body.shared .tile .acts { disp
 .card-menu [role="menuitemradio"] { gap: 16px; }
 .card-menu [aria-checked="true"]::after { content: "\2713"; margin-left: auto; color: var(--accent); }
 body.shared .card-menu [data-act="settings"], body.shared .card-menu [data-act="list"] { display: none; }
-body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my decks": shared decks only */
+body:not(.shared) .builder-menu .shared-item { display: none; }
 
-/* Phones (700px and under): one-row top bars with a "..." menu, the card preview as a pop-up opened by
-   tapping a card, one scrolling page, and a smaller landing carousel. */
 @media (max-width: 700px) {
-  /* Carousel: the floor (deck details) takes at most 30% of the height and the card fills the rest.
-     The card is sized from the screen height (less the ~60px top bar) so that its top margin (--top:
-     24px, plus room for the centre card drawn nearer and so larger) and the card make up 70%, capped
-     at 85% of the width; 1.532 is --top's 1.1 x the card's 1.393 height-to-width ratio. Where the
-     width cap holds it back, --card-top lowers the card to keep the floor at 30%. The stage is never
-     shorter than that layout needs, so the deck details always fit in the floor. */
   .carousel-wrap {
     --w: max(140px, min(85vw, calc((0.7 * (100svh - 60px) - 24px) / 1.532)));
     --card-top: max(var(--top), 70% - var(--h));
   }
   .carousel { min-height: calc((var(--top) + var(--h)) / .7); }
-  /* Deck details: fixed sizes rather than scaling with the (now large) card, centred in the floor, and
-     one line each (long names end in "...") so every deck's details take the same space. */
   .deck-info { padding: 0 24px; }
   .deck-info .info-text { gap: 2px; }
   .deck-info .title-row { gap: 8px; margin-bottom: 4px; }
@@ -660,26 +560,16 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .nav { font-size: 36px; width: 36px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
   .gallery-view { gap: 20px 14px; padding: 16px; }
-  /* New deck: the preview stacks (card, then text) and scrolls; the results still drop down over it. */
   dialog.new-deck { padding: 18px 16px; gap: 12px; }
   .new-sub { display: none; }
   .new-preview .pv { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "art" "text" "actions"; }
   .new-preview img.art { max-height: 40vh; }
   .new-preview .pv-text { overflow: visible; }
-  .topbar .wide-only { display: none; } /* beats .topbar label's display: flex */
+  .topbar .wide-only { display: none; }
   .phone-only { display: inline-flex; }
-  .topbar #copyBtn { display: none; } /* phones: it's in the "..." menu instead */
-  /* One scrolling page: the deck list grows to its full length instead of scrolling inside an 80%-high
-     box, so a swipe anywhere scrolls the page and the bottom tray is reached by scrolling to the end.
-     (Nested scroll areas trapped the swipe in the list.) */
+  .topbar #copyBtn { display: none; }
   .layout .deck { max-height: none; overflow: visible; }
 
-  /* Bottom tray: the three tabs share the row equally beside the open/close arrow. Fixed to the bottom
-     of the screen (sticky positioning jittered on iOS as its toolbars slide during a scroll); the page
-     keeps room at its end so the closed tray never hides the last cards. Open, it covers the page's
-     bottom like a sheet. */
-  /* translateZ etc. give it its own compositing layer, so iOS moves the tray (and its frosted blur) with
-     the screen instead of repainting it each frame of a scroll, which lagged behind on fast scrolls. */
   .tray {
     position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 20;
     transform: translateZ(0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden;
@@ -689,10 +579,6 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .tray-head .tabs { flex: 1; flex-wrap: nowrap; gap: 6px; }
   .tray-head .tabs button { flex: 1; padding: 0 6px; }
 
-
-  /* Landing list view: each deck is a compact card (name and options, commander, then colors,
-     bracket, value and last edited) instead of a table wider than the screen. The Sort menu replaces
-     the column headers, and tapping a selected deck opens it, so the commander preview is dropped. */
   #homePreview { display: none; }
   .list-view .deck-table-wrap { max-height: none; }
   .deck-table thead { display: none; }
@@ -703,7 +589,7 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
     align-items: center; padding: 10px 6px 10px 14px; border-bottom: 1px solid var(--hairline);
   }
   .deck-table tbody tr[data-i] td { padding: 0; border: 0; background: none; min-width: 0; white-space: normal; }
-  .deck-table tbody tr.sel td:first-child { box-shadow: none; } /* the row itself carries the accent here */
+  .deck-table tbody tr.sel td:first-child { box-shadow: none; }
   .deck-table tbody tr.sel { background: var(--panel2); box-shadow: inset 3px 0 var(--accent); }
   .deck-table .c-name { grid-area: name; font-size: 15.5px; }
   .deck-table .c-commander { grid-area: cmd; color: var(--muted); }
@@ -717,31 +603,19 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .deck-table .c-color, .deck-table .c-bracket, .deck-table .c-cost { font-size: 13.5px; }
 
   #preview { display: none; }
-  /* The page behind the pop-up is held still by refusing drags on the pop-up and its backdrop (touch-action),
-     not by overflow: hidden on the page: a page that can't scroll makes phone browsers bring their
-     address bar back, resizing the screen. Only the rules text can be dragged, and its scrolling never
-     carries on into the page (overscroll-behavior). */
   body.pv-sheet :is(#preview, .sheet-backdrop) { touch-action: none; overscroll-behavior: contain; }
   body.pv-sheet #preview .pv-text-inner { touch-action: pan-y; overscroll-behavior: contain; }
-  /* A pop-up filling the screen, 12px in from every edge (and clear of notches and home bars), so it
-     doesn't jump around when the arrows step between cards with more or less text. Long rules text
-     scrolls inside the text area (.pv-text-inner) instead of growing the pop-up.
-     Its height is the screen's with the browser's address bar hidden (lvh), so it never resizes, and so
-     never lags behind, as the bar slides in and out. With the bar showing, its bottom runs off screen;
-     the extra bottom padding (the bar's height: lvh - svh) keeps its contents in view either way. */
   body.pv-sheet #preview {
     display: flex; position: fixed; z-index: 950;
     top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right));
     height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     height: calc(100lvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    max-height: none; /* not the 80vh cap phones put on other panels */
+    max-height: none;
     overflow: hidden; padding: 16px 16px 20px; padding-bottom: calc(20px + 100lvh - 100svh);
     border-radius: 14px; box-shadow: var(--pop-shadow);
   }
   body.pv-sheet #preview .pv { gap: 12px; }
   body.pv-sheet #preview .pv-art { width: min(62%, 300px); }
-  /* Close, and the arrows beside the card image (step to the previous / next card of the list it was
-     tapped in): matching quiet circles holding a thin line icon (lineIcon in app.js). */
   body.pv-sheet #preview :is(.pv-nav, .pv-close) {
     display: inline-flex; position: absolute; z-index: 1; width: 36px; height: 36px; padding: 0;
     border: 0; border-radius: 50%; color: var(--text); background: color-mix(in srgb, var(--panel2) 70%, transparent);
@@ -754,36 +628,34 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   body.pv-sheet #preview .pv-nav:disabled { opacity: .3; }
   body.pv-sheet #preview .pv-text { width: 100%; }
   body.pv-sheet #preview .pv-close { top: 10px; right: 10px; }
-  /* As tall as the screen with the address bar hidden, so no bare strip shows while it slides away. */
   .sheet-backdrop { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 940; background: rgba(0, 0, 0, .6); }
 }
 
-/* loading indicator: the logo's three circles revolving around their centre (markup from spinnerHtml in app.js) */
 .spinner { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px 0; color: var(--muted); }
-.spinner svg { width: 44px; height: 44px; animation: spin 1.2s linear infinite; }
+.spinner svg { width: 44px; height: 44px; overflow: visible; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .55)); }
+.spinner svg g { animation: spin 1.2s linear infinite; }
+.spinner span { text-shadow: var(--text-shadow); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes spin-still { 50% { opacity: .45; } }
 
-/* full-page loading screen: shown until the landing page (or a public profile) is fully ready */
 .loading { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; background: var(--bg); transition: opacity .3s; }
 .loading.out { opacity: 0; pointer-events: none; }
-body:has(> .loading:not([hidden])) { overflow: hidden; } /* nothing scrolls behind the screen */
-.loading svg { width: 96px; height: 96px; animation: spin 1.2s linear infinite; }
-.loading-text { font-family: 'League Spartan', system-ui, sans-serif; font-size: clamp(20px, 3.8vw, 28px); font-weight: 400; letter-spacing: .01em; }
+body:has(> .loading:not([hidden])) { overflow: hidden; }
+.loading svg { width: 96px; height: 96px; overflow: visible; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .6)); }
+.loading svg g { animation: spin 1.2s linear infinite; }
+.loading-text { font-family: 'League Spartan', system-ui, sans-serif; font-size: clamp(20px, 3.8vw, 28px); font-weight: 400; letter-spacing: .01em; text-shadow: var(--text-shadow); }
 
 @media (prefers-reduced-motion: reduce) {
   dialog.side-nav[open], .slide, .tile-art, .loading { animation: none; transition: none; }
   .tile-art:hover, .tile-art:focus-visible { transform: none; }
-  .spinner svg, .loading svg { animation: spin-still 1.6s ease-in-out infinite; } /* a gentle fade instead of spinning */
+  .spinner svg g, .loading svg g { animation: spin-still 1.6s ease-in-out infinite; }
 }
-/* fine-print footer (#siteFooter): app.js moves it into the page being shown */
 .site-footer { flex: none; width: min(1200px, 100%); margin: 0 auto; padding: 20px 16px 20px; box-sizing: border-box; text-align: left; font-size: 10.5px; line-height: 1.45; color: var(--muted); }
 .site-footer p { margin: 0 0 4px; }
 .site-footer a { color: inherit; }
 .footer-links { display: flex; gap: 8px; margin-bottom: 6px; font-size: 11.5px; }
 .art-page .site-footer { text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
 
-/* Document pages: About (/about), Terms of Service (/terms) and Privacy Policy (/privacy) */
 body.about #builder, body.about .builder-only, body:not(.about) #about,
 body.terms #builder, body.terms .builder-only, body:not(.terms) #terms,
 body.privacy #builder, body.privacy .builder-only, body:not(.privacy) #privacy { display: none; }
@@ -794,13 +666,11 @@ body.privacy #builder, body.privacy .builder-only, body:not(.privacy) #privacy {
 .legal-doc p, .legal-doc ul { margin: 0 0 10px; }
 .legal-doc .legal-date { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
 .legal-doc a { color: var(--accent); }
-/* About: a short left-aligned block, vertically centred in the space above the footer */
 #about { display: flex; flex-direction: column; }
 .about-doc { margin: auto; padding: 40px 16px; }
 .legal-doc .about-tag { margin: 14px 0 16px; font-size: 22px; font-weight: 700; color: var(--accent); }
 .about-tag strong { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
 
-/* account settings page (#account, signed-in only) */
 body.account #builder, body.account .builder-only, body:not(.account) #account { display: none; }
 .account-page { flex: 1; min-height: 0; overflow-y: auto; }
 .account-inner { width: min(640px, 100%); margin: 0 auto; padding: 20px 16px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
@@ -812,7 +682,6 @@ body.account #builder, body.account .builder-only, body:not(.account) #account {
 .acct-public { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .acct-public small { font-size: 13px; }
 
-/* public profile page (?u=<name>): the landing page, read-only */
 body.profile .opts-btn { display: none; }
 .choice { display: flex; align-items: flex-start; gap: 10px; padding: 8px 2px; cursor: pointer; }
 .choice input { margin: 3px 0 0; padding: 0; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex: none; }
@@ -823,19 +692,8 @@ body.profile .opts-btn { display: none; }
 .acct-session { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .acct-session .msg { margin: 0; }
 
-/* ---------- Frosted glass over the commander's art ----------
-   The commander's art (art crop), blurred and darkened, sits behind the whole site (#cmdBackdrop, filled
-   by setBackdrop in app.js). Surfaces are translucent "frosted glass" over it, with larger rounded
-   corners and borderless controls, in the style of iOS. The welcome and login pages keep their own art.
-   These rules layer over the general ones above; their ":root" prefix keeps them winning. */
-:root body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-
-/* The backdrop: a colour wash when there's no art yet, then two art layers that cross-fade. The layers
-   overhang the screen so the blur doesn't fade out at the edges. */
 :root .cmd-backdrop {
-  /* As tall as the screen with the browser's toolbars hidden (lvh), so no bare strip shows at the
-     bottom while a phone's toolbar slides away mid-scroll. */
-  display: block; position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; overflow: hidden; pointer-events: none;
+  display: block; position: fixed; top: 0; left: 0; right: 0; height: calc(100vh + 160px); height: calc(100lvh + 160px); z-index: -1; overflow: hidden; pointer-events: none;
   background: radial-gradient(ellipse at 15% 0%, #3a2352, transparent 60%), radial-gradient(ellipse at 90% 100%, #1b2540, transparent 55%), var(--bg);
 }
 .cmd-backdrop .bd-layer { position: absolute; inset: -80px; display: flex; opacity: 0; transition: opacity .9s ease; filter: blur(40px) saturate(1.5); }
@@ -843,45 +701,30 @@ body.profile .opts-btn { display: none; }
 .cmd-backdrop .bd-layer > div { flex: 1; background: center 30% / cover no-repeat; }
 .cmd-backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(8 6 12 / var(--art-wash)), rgb(8 6 12 / min(var(--art-wash) + .24, .9))); }
 @media (prefers-reduced-motion: reduce) { .cmd-backdrop .bd-layer { transition: none; } }
+.cmd-fade { display: none !important; }
+@media (max-width: 700px) {
+  :root .cmd-fade {
+    display: block !important; z-index: 3;
+    --fade-end: calc(100vh - 24px); --fade-start: calc(100vh - 72px);
+    --fade-top: #000; --fade-top-solid: 12px; --fade-top-clear: 58px;
+    -webkit-mask-image: linear-gradient(var(--fade-top) var(--fade-top-solid), transparent var(--fade-top-clear), transparent var(--fade-start), #000 var(--fade-end));
+    mask-image: linear-gradient(var(--fade-top) var(--fade-top-solid), transparent var(--fade-top-clear), transparent var(--fade-start), #000 var(--fade-end));
+  }
+  @supports (height: 100dvh) { :root .cmd-fade { --fade-end: calc(100dvh - 24px); --fade-start: calc(100dvh - 72px); } }
+  :root body.shared .cmd-fade { --fade-top: rgb(0 0 0 / .7); --fade-top-solid: 0px; --fade-top-clear: 40px; }
+  :root .topbar { position: relative; z-index: 4; }
+}
 
-/* Frosted surfaces */
-:root .topbar { background: var(--glass-bar); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root :is(.panel, .tray) { box-shadow: var(--glass-edge); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root dialog { background: rgba(30, 27, 36, .62); box-shadow: var(--pop-shadow), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root dialog.side-nav { border-radius: 0 20px 20px 0; }
-:root dialog::backdrop { background: rgba(0, 0, 0, .35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-:root :is(.card-menu, .drop) { background: var(--glass-pop); border-color: var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root .card-menu button { border-radius: 8px; }
-/* Sticky bars over scrolling lists are solid, so nothing scrolling beneath them shows through. */
-:root .searchbar { background: var(--glass-solid); border-bottom: 1px solid var(--line); }
-/* The list view's column headers: the same frosted glass as the panel they sit in, so at rest they look
-   like part of it and rows scrolling under them blur away; small uppercase labels like the builder's
-   section titles. The panel itself drops its blur (the art behind is blurred already): an element with a
-   backdrop filter confines the backdrop of everything inside it, which left the headers frosting only
-   the panel's dark fill, an opaque strip. */
 :root .list-view .deck-table-wrap { backdrop-filter: none; -webkit-backdrop-filter: none; }
-/* The whole header row (thead) is the one sticky, frosted element: frosting each cell separately blurred
-   each cell's edges on their own, so faint column seams showed. */
 :root .deck-table thead { position: sticky; top: 0; z-index: 1; background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-:root .deck-table th { position: static; background: none; border-bottom: 1px solid var(--line); }
 :root .deck-table th button { padding: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-/* The search field stands out from its bar: a lighter fill with a hairline edge. */
-:root .searchbar { --ctl-line: rgba(255, 255, 255, .16); }
 :root .searchbar input { background: rgba(118, 118, 128, .3); border-radius: 999px; padding-inline: 18px; }
 :root .searchbar input::placeholder { color: var(--muted); opacity: 1; }
 :root .searchbar input:focus { border-color: var(--accent); outline: none; }
 
-/* The deck column has no panel: its name, search, commanders and cards sit straight on the backdrop as
-   one seamless page, with a text shadow for readability. The search bar stays clear throughout. */
 :root .panel.deck { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: var(--text-shadow); }
-:root .panel.deck .searchbar { background: transparent; border-bottom-color: transparent; }
-/* With no panel to sit inside, the name rises into the panel's top padding so its capital letters line
-   up with the top of the card preview beside it (the box's padding, border and the font's space above
-   cap height put the letters ~12px below the box's top). */
 :root .panel.deck .deck-head { margin-top: -12px; }
 :root .panel.deck :is(input, button, .drop) { text-shadow: none; }
-/* Wider screens: the name and search bar stay put and only the part below them (.deck-scroll) scrolls,
-   so nothing ever passes under the clear bar. The list fades out softly at its top and bottom edges. */
 @media (min-width: 701px) {
   :root .panel.deck { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
   :root .panel.deck .searchbar { position: relative; top: auto; margin-bottom: 0; }
@@ -890,32 +733,21 @@ body.profile .opts-btn { display: none; }
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent);
   }
 }
-/* Phones scroll the whole page, so the bar stays sticky. Once the list scrolls under it (.stuck, set in
-   app.js) it frosts what passes beneath, but stays see-through. It spans the full screen width: past the
-   panel's padding (12px), its border (1px) and the page's padding (10px).
-   The frost is a layer behind the bar (::before), not the bar itself: an element with a backdrop
-   filter confines the backdrop of everything inside it, so the results dropdown would lose its blur. */
-@media (max-width: 700px) {
-  :root .panel.deck .searchbar { margin-inline: -23px; padding-inline: 23px; }
-  :root .panel.deck .searchbar .drop { left: 23px; right: 23px; } /* still lines up with the field */
-  :root .panel.deck .searchbar::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s;
-    background: rgba(20, 18, 25, .42); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
-  }
-  :root .panel.deck .searchbar.stuck::before { opacity: 1; }
+:root .panel.deck .searchbar::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 4px; pointer-events: none; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--glass-edge);
+  backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
 }
-/* Bottom tray: even 8px padding all round, corners concentric with the controls inside, and the tabs as
-   one segmented pill whose selected tab is a lighter pill (none while the tray is closed). The arrow
-   matches the pill's height; the hand's buttons are pills too. */
-:root .tray { --tray-gap: 8px; padding: 8px; border-radius: 26px; }
-:root .tray-body { padding: 0 10px; }
+@media (max-width: 700px) {
+  :root .panel.deck .searchbar { margin-inline: -23px; padding-inline: 18px; top: 10px; }
+  :root .panel.deck .searchbar::before { inset: 0 10px; }
+  :root .panel.deck .searchbar .drop { left: 18px; right: 18px; }
+}
 :root .tray .tabs { position: relative; isolation: isolate; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
 :root .tray .tabs button {
   height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s, scale .2s var(--spring);
 }
 :root .tray .tabs button:is(:hover, .active) { color: var(--text); }
-/* The selected-tab pill: one element under the tabs that slides and resizes to the active one
-   (placed by placeTrayPill in app.js). */
 :root .tray .tabs::before {
   content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 0; width: var(--pill-w, 0);
   transform: translateX(var(--pill-x, 0)); border-radius: 999px; pointer-events: none; opacity: 0;
@@ -931,39 +763,20 @@ body.profile .opts-btn { display: none; }
 @media (max-width: 700px) {
   :root .tray .tabs button { flex: 1; padding: 0 6px; }
 }
-:root .list-view { background: none; }
-:root .pv .rules { border-radius: 12px; }
-/* The commander slots and the card count are pills like the search field, with extra side padding so
-   the text clears the round ends; a slot's remove button is a circle nested in its right end. */
-:root :is(.status, .slot) { border-radius: 999px; padding-left: 16px; }
-:root .status { padding-right: 16px; }
-:root .slot { padding-right: 6px; }
-:root .slot button { border-radius: 999px; padding-inline: 12px; }
-:root .slot .x-btn { border-radius: 50%; padding: 0; }
-:root body.shared .slot { padding-right: 16px; } /* no buttons in someone else's deck */
-:root .row { border-radius: 8px; }
-:root .apply { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
+body.shared .slot { padding-right: 16px; }
 
-/* Colours from the commander art (set on <html> by tintStage in app.js; neutral without art), cross-
-   fading between decks. The carousel stage shows the blurred art backdrop above the floor line. The floor
-   below the line is a darker shade of --art-tint (--floor), so the reflections fade into it and the deck
-   info stays readable. */
 @property --art-tint { syntax: '<color>'; inherits: true; initial-value: hsl(260 6% 15%); }
-/* The backdrop's dark wash at the top of the screen; app.js raises it for bright art (see artTint). */
 @property --art-wash { syntax: '<number>'; inherits: true; initial-value: .33; }
-:root { transition: --art-tint .9s ease, --art-wash .9s ease; }
+@property --art-bar { syntax: '<color>'; inherits: true; initial-value: #8f5bcc; }
+:root { transition: --art-tint .9s ease, --art-wash .9s ease, --art-bar .9s ease; }
 @media (prefers-reduced-motion: reduce) { :root { transition: none; } }
-/* A small drop shadow lifts the logo and the deck name off the art. The name uses text-shadow so the
-   rename box's border and fill stay unshadowed. */
 :root .topbar h1 a { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 :root :is(.deck-title, .deck-name-input) { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
-:root .home-page { background: none; }
 :root .carousel {
   --floor: color-mix(in srgb, var(--art-tint) 55%, #050407);
   background: linear-gradient(transparent calc(var(--card-top) + var(--h)), var(--floor) 0);
 }
 
-/* Checkboxes become iOS-style switches. */
 :root .view-opt input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; padding: 0;
   border: 0; border-radius: 999px; background: rgba(120, 120, 128, .36); transition: background .2s; cursor: pointer;

@@ -1,22 +1,12 @@
-# SparkRitual is a single page. Addresses such as /decks/abc, /users/kevin, /account, /login, /welcome, /about, /terms and /privacy
-# have no file behind them, so hand them to index.html and let the app show the right page.
-# Real files (styles.css, app.js, logo.svg...) are served as usual; anything else still 404s.
 RewriteEngine On
 
-# One address for the whole site: www. and plain http:// forward to https://sparkritual.io, keeping the
-# rest of the address. Signing in depends on this: it starts on one address and returns to the one
-# registered with the sign-in service, and a key saved by the browser only exists on the address it was
-# saved on, so a sign-in begun on www. or http:// came back unable to finish.
-# (The X-Forwarded-Proto check stops a loop on hosts that handle https before the request reaches here.)
-RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
-RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+RewriteCond %{HTTP_HOST} ^sparkritual\.io$ [NC]
+RewriteCond %{REQUEST_URI} !^/migrate\.html$
+RewriteRule ^ https://www.sparkritual.io%{REQUEST_URI} [R=302,L]
 RewriteCond %{HTTPS} off
 RewriteCond %{HTTP:X-Forwarded-Proto} !https
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-# Shared decks and public profiles go through embed.php: it returns the same index.html, with link-preview
-# tags (Discord, Slack...) for that deck or profile. Old share links (?d=<id>, ?u=<name>) too.
-# [B] escapes the captured part for the query string.
 RewriteRule ^decks/([^/]+)/?$ embed.php?deck=$1 [B,L]
 RewriteRule ^users/([^/]+)/?$ embed.php?user=$1 [B,L]
 RewriteCond %{QUERY_STRING} (?:^|&)d=([A-Za-z0-9_-]+)
@@ -28,27 +18,18 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(decks|users|account|login|welcome|about|terms|privacy)(/|$) index.html [L]
 
-# Project files that aren't part of the website stay private if they were uploaded with it: source
-# control (.git), the database schema and migrations (.sql) and docs (.md). They answer "404 Not Found".
 RedirectMatch 404 (?i)/\.git(/|$)
 RedirectMatch 404 (?i)\.(sql|md)$
 
-# Security headers for every response:
-# - nosniff: browsers use each file's declared type instead of guessing (no running a file as a script).
-# - Referrer-Policy: other sites see only "sparkritual.io", not the full address of the page a link was on.
-# - X-Frame-Options: no other site can show this one inside a frame (stops click-jacking tricks).
-# - Permissions-Policy: the site never uses the camera, microphone or location, so they're switched off.
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "DENY"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
-</IfModule>
-
-# Browsers may keep the page, scripts and styles, but must check with the server before reusing them.
-# Unchanged files cost a tiny "304 Not Modified" reply; changed ones are fetched at once, so a deploy
-# shows up on the next load instead of whenever the browser's own guess at freshness runs out.
-<IfModule mod_headers.c>
+  <Files "migrate.html">
+    Header always unset X-Frame-Options
+    Header always set Content-Security-Policy "frame-ancestors https://www.sparkritual.io"
+  </Files>
   <FilesMatch "\.(html|js|css|svg)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
