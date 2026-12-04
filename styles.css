@@ -26,6 +26,11 @@ button { cursor: pointer; display: inline-flex; align-items: center; justify-con
 button.cmd-card { display: block; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: not-allowed; }
+/* Press feedback: buttons dip slightly while pressed and spring back on release (the scale property, so
+   it adds to any transform a button already has). Rules that set their own transition add it back. */
+button { transition: scale .2s cubic-bezier(.3, 1.6, .5, 1); }
+button:active:not(:disabled) { scale: .95; transition-duration: .06s; }
+@media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { scale: none; } }
 
 /* Buttons drawn as plain text or icons, without the default chrome. */
 .side-nav-item, .opts-btn, .nav, .card-menu button, .deck-table th button, .tile-art { border: 0; background: none; }
@@ -87,11 +92,16 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .preview img.art { width: 100%; border-radius: 5% / 4.5%; display: block; }
 .preview .pv { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .preview .pv-art { position: relative; flex: 0 0 auto; align-self: center; width: min(75%, calc(var(--pv-w) * 0.9)); }
-.preview .flip { position: absolute; left: 8px; bottom: 8px; width: auto; margin: 0; }
 .preview .pv-text { flex: 1; min-height: 0; display: flex; flex-direction: column; align-self: center; width: min(100%, calc(var(--pv-w) + 32px)); }
 .preview .pv-text-inner { flex: 1; min-height: 0; overflow-y: auto; }
-.preview .print-btn { position: absolute; right: 8px; bottom: 8px; display: none; height: 30px; padding: 2px 10px; font-size: 14px; line-height: 1; }
-.preview .pv-art:hover .print-btn { display: inline-flex; }
+/* The bottom corners (pvActions in app.js): Flip on the left, Change Printing on the right, as pills. */
+.pv-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.pv-actions .print-btn { margin-left: auto; }
+.pv-actions button {
+  height: 32px; padding: 0 14px; font-size: 14px; line-height: 1; white-space: nowrap;
+  border: 0; border-radius: 999px; background: rgba(118, 118, 128, .24);
+}
+.pv-actions button:hover:not(:disabled) { background: rgba(118, 118, 128, .4); }
 
 /* Card text block shared by every preview, including the new-deck dialog's. */
 .pv h2 { margin: 0 0 2px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -102,7 +112,6 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .pv dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; }
 .pv dt { color: var(--muted); }
 .pv dd { margin: 0; }
-.flip { margin-top: 8px; width: 100%; }
 .sym { height: 1.05em; width: 1.05em; vertical-align: -0.15em; margin: 0 1px; }
 
 /* commander slots */
@@ -117,6 +126,36 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 .x-btn svg { width: 10px; height: 10px; }
 
 .status { margin: 10px 0; padding: 6px 10px; border-radius: 6px; background: var(--panel2); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- Juice: small animations acknowledging deck edits (app.js, "Juice") ---------- */
+/* The card count rolls to its new number: in from below as it goes up, from above as it goes down. */
+.status .count { display: inline-block; font-variant-numeric: tabular-nums; }
+.count.roll-up { animation: count-in-up .28s cubic-bezier(.2, .7, .2, 1); }
+.count.roll-down { animation: count-in-down .28s cubic-bezier(.2, .7, .2, 1); }
+@keyframes count-in-up { from { transform: translateY(70%); opacity: 0; } }
+@keyframes count-in-down { from { transform: translateY(-70%); opacity: 0; } }
+/* The deck just became complete: a green glow rings out from the status pill as a shine sweeps across it. */
+.status.complete { position: relative; overflow: hidden; animation: status-glow .8s ease-out; }
+.status.complete::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .25) 50%, transparent 70%);
+  animation: status-shine .9s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+@keyframes status-glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
+@keyframes status-shine { to { transform: translateX(100%); } }
+/* A row or tile a copy was just added to: a springy pop with a brief accent flash. */
+:is(.row, .tile).pop { animation: item-pop .45s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes item-pop {
+  0% { scale: .96; background-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  45% { scale: 1.03; }
+  100% { scale: 1; }
+}
+/* The card flying from a search result into the deck (flyToDeck). */
+.flyer {
+  position: fixed; left: 0; top: 0; z-index: 2000; width: 64px; aspect-ratio: var(--card-ar); pointer-events: none;
+  border-radius: 6% / 4.5%; background: var(--accent) center / cover no-repeat; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+@media (prefers-reduced-motion: reduce) { .count.roll-up, .count.roll-down, .status.complete, .status.complete::after { animation: none; } }
 .gc { color: var(--gc); font-size: 14.4px; cursor: help; }
 
 /* deck rows and tiles */
@@ -141,7 +180,6 @@ dialog.side-nav.closing::backdrop { animation: side-nav-backdrop-out .2s forward
 @media (hover: none) {
   .row .acts, .tile .acts { display: flex; }
   .row .info-btn { display: inline-flex; }
-  .preview .print-btn { display: inline-flex; } /* "Change Printing" otherwise appears on hover only */
 }
 
 /* List: two columns when each can be at least 340px wide, otherwise one. */
@@ -240,11 +278,15 @@ dialog textarea { width: 100%; height: 50vh; resize: vertical; font: 15.6px/1.5 
 .new-body > div { overflow-y: auto; min-height: 0; min-width: 0; }
 .new-results { padding: 2px; }
 .new-preview { background: var(--panel2); border-radius: 8px; padding: 10px; }
-.new-preview .pv { display: flex; flex-direction: row-reverse; gap: 10px; height: 100%; min-height: 0; }
-.new-preview .pv-art { flex: 0 1 45%; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+/* Text on the left with the Flip button (pv-actions) under it, the card on the right. */
+.new-preview .pv {
+  display: grid; grid-template-columns: minmax(0, 1fr) 45%; grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "text art" "actions art"; gap: 10px; height: 100%; min-height: 0;
+}
+.new-preview .pv-art { grid-area: art; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.new-preview .pv-actions { grid-area: actions; }
 .new-preview img.art { width: auto; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: var(--card-r); display: block; }
-.new-preview .flip { flex-shrink: 0; }
-.new-preview .pv-text { flex: 1; min-width: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.new-preview .pv-text { grid-area: text; min-width: 0; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .new-preview h2 { font-size: 19.2px; flex-wrap: wrap; align-items: normal; }
 .new-preview .type { margin-bottom: 6px; }
 .new-preview .rules { background: var(--panel); padding: 6px 8px; }
@@ -364,7 +406,7 @@ body.home #builder, body.home .builder-only, body:not(.home) #home, body:not(.ho
 
 /* Gallery: an album-style grid of commander covers. */
 .gallery-view { flex: 1; align-self: flex-start; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 15vw, 220px), 1fr)); gap: 28px 20px; padding: 24px; }
-.tile-art { display: block; width: 100%; padding: 0; border-radius: var(--card-r); overflow: hidden; transition: transform .2s, box-shadow .2s; }
+.tile-art { display: block; width: 100%; padding: 0; border-radius: var(--card-r); overflow: hidden; transition: transform .2s, box-shadow .2s, scale .2s cubic-bezier(.3, 1.6, .5, 1); }
 .tile-art:hover, .tile-art:focus-visible { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(0, 0, 0, .55); outline: none; }
 .tile-art.placeholder { aspect-ratio: var(--card-ar); border: 2px dashed var(--overlay-line); }
 .tile-art.placeholder:hover, .tile-art.placeholder:focus-visible { transform: none; box-shadow: none; }
@@ -519,8 +561,7 @@ body:not(.shared) .builder-menu .shared-item { display: none; } /* "Copy to my d
   .nav { font-size: 36px; width: 36px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
   .gallery-view { gap: 20px 14px; padding: 16px; }
-  .new-preview .pv { height: auto; flex-direction: column; }
-  .new-preview .pv-art { flex: none; }
+  .new-preview .pv { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "art" "text" "actions"; }
   .new-preview img.art { max-height: 35vh; }
   .new-preview .pv-text { overflow: visible; }
   .topbar .wide-only { display: none; } /* beats .topbar label's display: flex */
@@ -768,7 +809,7 @@ body.profile .opts-btn { display: none; }
 :root .tray-body { padding: 0 10px; }
 :root .tray .tabs { position: relative; isolation: isolate; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(118, 118, 128, .24); }
 :root .tray .tabs button {
-  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s;
+  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color .25s, scale .2s cubic-bezier(.3, 1.6, .5, 1);
 }
 :root .tray .tabs button:is(:hover, .active) { color: var(--text); }
 /* The selected-tab pill: one element under the tabs that slides and resizes to the active one

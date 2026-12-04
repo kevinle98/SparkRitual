@@ -275,12 +275,14 @@ function refreshDeck(research) {
   if (research) runSearch(); else renderResultStates();
 }
 
+// Returns the deck entry the card went into, or null if it couldn't be added.
 function addCard(card) {
-  if (!state.commanders.length || !inIdentity(card)) return;
-  const e = Object.values(state.cards).find(x => x.card.name === card.name);
-  if (e) { if (canAdd(card)) e.qty++; }
-  else state.cards[card.id] = { card, qty: 1 };
+  if (!state.commanders.length || !inIdentity(card)) return null;
+  let e = Object.values(state.cards).find(x => x.card.name === card.name);
+  if (e) { if (!canAdd(card)) return null; e.qty++; }
+  else e = state.cards[card.id] = { card, qty: 1 };
   refreshDeck();
+  return e;
 }
 
 function changeQty(id, d) {
@@ -289,6 +291,93 @@ function changeQty(id, d) {
   e.qty += d;
   if (e.qty <= 0) delete state.cards[id];
   refreshDeck();
+}
+
+/* ---------- Juice: small animations that acknowledge deck edits (styles.css, "Juice") ---------- */
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const deckItem = id => $('deckList').querySelector(`[data-id="${CSS.escape(id)}"]`);
+
+// A deck row or tile pops (a quick springy scale with an accent flash) when a copy is added to it.
+function popItem(el) {
+  if (!el || reducedMotion.matches) return;
+  el.classList.remove('pop');
+  void el.offsetWidth; // restart the animation if it's already running
+  el.classList.add('pop');
+  el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true });
+}
+
+// A card picked from search flies from its result row to its place in the deck, shrinking as it goes,
+// then that row pops. The flyer is a small card face (accent-coloured until the image is in).
+const FLY_MS = 480;
+function flyToDeck(card, from, id) {
+  let target = deckItem(id);
+  if (!target) return;
+  target.scrollIntoView({ block: 'nearest' });
+  if (reducedMotion.matches || !from?.width) return popItem(target);
+  const to = target.getBoundingClientRect();
+  const w = 64, h = w * 680 / 488;
+  const x0 = from.left + 10, y0 = from.top + from.height / 2 - h / 2;
+  // Lands over the start of a list row (where the name is), or the middle of a grid tile.
+  const x1 = target.classList.contains('row') ? to.left + 24 - w / 2 : to.left + to.width / 2 - w / 2;
+  const y1 = to.top + to.height / 2 - h / 2;
+  const fly = document.createElement('div');
+  fly.className = 'flyer';
+  fly.style.backgroundImage = `url("${safeUrl(card.faces[0].image || card.faces[0].small)}")`;
+  document.body.append(fly);
+  const land = once(() => {
+    fly.remove();
+    popItem(deckItem(id)); // looked up again: the list may have been redrawn meanwhile
+  });
+  fly.animate([
+    { transform: `translate(${x0}px, ${y0}px) scale(.9) rotate(-8deg)`, opacity: 0 },
+    { transform: `translate(${x0}px, ${y0 - 18}px) scale(1.05) rotate(-4deg)`, opacity: 1, offset: .2 },
+    { transform: `translate(${x1}px, ${y1}px) scale(.35) rotate(0deg)`, opacity: .4 },
+  ], { duration: FLY_MS, easing: 'cubic-bezier(.45, 0, .2, 1)' }).finished.then(land, land);
+  setTimeout(land, FLY_MS + 200); // never left stranded on screen if the animation doesn't finish
+}
+// Wraps fn so it runs only the first time it's called (an animation's end and its fallback timer).
+const once = fn => { let done = false; return () => { if (!done) { done = true; fn(); } }; };
+
+// Removing a card: its row slides away and folds shut, so the rows below glide up into its place (a grid
+// tile shrinks away), and only then is it taken out of the deck.
+const REMOVE_MS = 340;
+function removeCard(id) {
+  const commit = once(() => { if (state.cards[id]) changeQty(id, -state.cards[id].qty); });
+  const el = deckItem(id);
+  if (el?.dataset.removing) return; // already on its way out
+  if (!el || reducedMotion.matches) return commit();
+  el.dataset.removing = '1';
+  el.style.pointerEvents = 'none';
+  const anim = el.classList.contains('row')
+    ? (el.style.overflow = 'hidden', el.animate([
+        { opacity: 1, transform: 'none', height: `${el.offsetHeight}px` },
+        { opacity: 0, transform: 'translateX(-14px)', height: `${el.offsetHeight}px`, offset: .45 },
+        { opacity: 0, transform: 'translateX(-14px)', height: '0px', paddingTop: '0px', paddingBottom: '0px' },
+      ], { duration: REMOVE_MS, easing: 'ease-in-out', fill: 'forwards' }))
+    : el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }],
+      { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  anim.finished.then(commit, commit);
+  setTimeout(commit, REMOVE_MS + 150); // the card always goes, even if the animation doesn't finish
+}
+
+// The card count rolls to its new number (up or down) when this deck's total changes, and the status
+// pill gives a one-off shimmer and glow when the deck becomes complete (100 cards, all legal).
+let statusShown = { id: undefined, total: 0, ok: false };
+function countHtml(total, ok) {
+  const same = statusShown.id === state.id;
+  const roll = same && total !== statusShown.total ? (total > statusShown.total ? ' roll-up' : ' roll-down') : '';
+  const complete = same && ok && !statusShown.ok;
+  statusShown = { id: state.id, total, ok };
+  return { html: `<span class="count${roll}">${total}</span>`, complete };
+}
+function celebrateComplete() {
+  const s = $('deckStatus');
+  if (reducedMotion.matches) return;
+  s.classList.remove('complete');
+  void s.offsetWidth;
+  s.classList.add('complete');
+  setTimeout(() => s.classList.remove('complete'), 1000);
 }
 
 let decks = {}; // id -> { id, name, commanders, cards, sort, updated }
@@ -802,7 +891,7 @@ const cardMenu = makeMenu('',
   '<button role="menuitem" data-act="print">Switch Printing</button><button role="menuitem" data-act="remove">Remove Card</button>',
   (act, btn) => {
     const id = btn.closest('[data-id]').dataset.id;
-    if (act === 'remove') { if (state.cards[id]) changeQty(id, -state.cards[id].qty); }
+    if (act === 'remove') removeCard(id);
     else if (cache.get(id)) openPrintings(cache.get(id));
   });
 
@@ -1132,10 +1221,12 @@ function renderDeck() {
   const cls = total === 100 && !bad ? 'ok' : total > 100 || bad ? 'bad' : '';
   const br = withManualBracket(estimateBracket(), state.bracket);
   const brTip = br.manual ? `Set in Deck Settings (estimate: Bracket ${br.estimate}) | ${br.notes}` : br.notes;
-  $('deckStatus').innerHTML = `<span class="${cls}">${total} / 100 cards</span>` +
+  const count = countHtml(total, cls === 'ok');
+  $('deckStatus').innerHTML = `<span class="${cls}">${count.html} / 100 cards</span>` +
     (state.commanders.length ? `<span title="${esc(brTip)}">Bracket ${br.level} &middot; ${br.gc} ${GC_ICON}</span>` : '') +
     (bad ? `<span class="bad">${bad} outside color identity</span>` : '') +
     (state.commanders.length ? '' : '<span class="bad">Commander required</span>');
+  if (count.complete) celebrateComplete();
 
   const grid = viewMode.startsWith('grid');
   const item = grid ? deckTile : deckRow;
@@ -1457,8 +1548,6 @@ function previewHtml(card, face, { identity = false, change = false, close = fal
     <div class="pv-art">
       ${close ? PV_NAV : ''}
       ${f.image ? `<img class="art" src="${esc(f.image)}" alt="${esc(f.name)}">` : ''}
-      ${card.faces.length > 1 ? '<button class="flip" data-flip>Flip card</button>' : ''}
-      ${change ? '<button class="print-btn" data-print>Change Printing</button>' : ''}
     </div>
     <div class="pv-text"><div class="pv-text-inner">
       <h2><span>${esc(f.name)}</span><span>${symbols(f.mana_cost)}</span></h2>
@@ -1471,7 +1560,14 @@ function previewHtml(card, face, { identity = false, change = false, close = fal
         <dt>Set</dt><dd>${esc(card.set_name)} (${esc(card.set)}${card.collector ? ' #' + esc(card.collector) : ''}), ${esc(cap(card.rarity))}</dd>
       </dl>
     </div>
-    </div></div>`;
+    </div>${pvActions(card, change)}</div>`;
+}
+// The panel's bottom corners: Flip (double-faced cards) on the left, Change Printing on the right.
+function pvActions(card, change) {
+  const flip = card.faces.length > 1, print = change;
+  if (!flip && !print) return '';
+  return `<div class="pv-actions">${flip ? '<button class="flip" data-flip>Flip card</button>' : ''}${
+    print ? '<button class="print-btn" data-print>Change Printing</button>' : ''}</div>`;
 }
 
 // A card preview panel. show(card, face) renders it, clear(text) shows a hint instead, and a click
@@ -1665,8 +1761,10 @@ function renderResultStates() {
 }
 
 function pickResult(card) {
-  addCard(card);
+  const from = $('searchResults').querySelector(`[data-id="${CSS.escape(card.id)}"]`)?.getBoundingClientRect();
+  const entry = addCard(card);
   clearSearch();
+  if (entry) flyToDeck(card, from, entry.card.id);
 }
 
 /* ---------- Partner / Background dialog ---------- */
@@ -1811,7 +1909,11 @@ $('deckList').addEventListener('click', e => {
   const m = e.target.closest('[data-menu]');
   if (m) return cardMenu.toggle(m, true);
   const b = e.target.closest('[data-qty]');
-  if (b) return changeQty(b.closest('[data-id]').dataset.id, +b.dataset.qty);
+  if (b) {
+    const id = b.closest('[data-id]').dataset.id;
+    changeQty(id, +b.dataset.qty);
+    return popItem(deckItem(id));
+  }
   const item = e.target.closest('[data-id]');
   const c = item && cache.get(item.dataset.id);
   if (c) selectCard(c, item);
@@ -2494,7 +2596,6 @@ sideNav.addEventListener('close', () => $('menuBtn').setAttribute('aria-expanded
 // Dismissing the menu (backdrop, its close button, Escape) slides it out (.closing, styles.css) and
 // closes it once that ends. A fallback timer closes it if the animation doesn't run.
 const SIDE_NAV_OUT_MS = 200;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function dismissSideNav() {
   if (!sideNav.open || sideNav.classList.contains('closing')) return;
   if (reducedMotion.matches) return sideNav.close();
