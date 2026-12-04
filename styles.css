@@ -609,9 +609,9 @@ body:not(.shared) .builder-menu .shared-item { display: none; }
     display: flex; position: fixed; z-index: 950;
     top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right));
     height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    height: calc(100lvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     max-height: none;
-    overflow: hidden; padding: 16px 16px 20px; padding-bottom: calc(20px + 100lvh - 100svh);
+    overflow: hidden; padding: 16px;
     border-radius: 14px; box-shadow: var(--pop-shadow);
   }
   body.pv-sheet #preview .pv { gap: 12px; }

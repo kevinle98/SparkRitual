@@ -411,6 +411,7 @@ function createDeck(name, commanders, cards = {}, visibility = 'private') {
 
 function resetBuilder() {
   selectedCard = null;
+  setTray('curve', false);
   dealHand();
   showDefaultPreview();
   renderDeck();
